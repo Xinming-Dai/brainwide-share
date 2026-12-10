@@ -7,5 +7,4 @@ __pycache__/
 
 # Local data dir (e.g. extracted ephys/MERFISH .npz from extract_ephys.sh)
 data/
-skills/
 CLAUDE.local.md
