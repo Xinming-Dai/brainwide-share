@@ -1,0 +1,172 @@
+# @package trainer
+
+# ---------------------------------------------------------------------------
+# Optimization budget.  The recipe is invariant to how many SESSIONS are loaded,
+# but it DOES scale with the GPU count (changed 2026-08-08 — see below):
+#
+#   * max_steps          = OPTIMIZER steps (post-accumulation), the authoritative
+#                          budget.  Invariant to session count.
+#   * train_batch_size   = per-DEVICE MEMORY knob (32), multiplied up by
+#                          grad_accum_step (2) so the effective batch is
+#                          `train_batch_size x grad_accum_step x world_size`:
+#                          1 GPU -> 64, 4 GPUs -> 256.  Since 2026-08-09 the
+#                          per-device half and the effective half are separate:
+#                          drop train_batch_size (and raise grad_accum_step) to
+#                          fit memory WITHOUT touching the recipe.
+#   * optimizer.lr       = the SINGLE-GPU LR; the trainer multiplies it by
+#                          world_size to match the batch (linear scaling rule):
+#                          1 GPU -> 1e-4, 4 GPUs -> 4e-4.
+#
+# !! CONSEQUENCE: GPU count changes the experiment.  A 1-GPU run and a 4-GPU run
+# !! differ in BOTH lr and effective batch, so `max_steps` is no longer a sample
+# !! budget and runs are only comparable at the SAME GPU count.  This deliberately
+# !! reverts the GPU-invariant recipe: at a fixed 2e-4 / batch 64, the 1-GPU
+# !! 6-session run was unstable (val mean BPS dipped 0.1699 -> 0.0763 mid-run).
+# !! The startup `Recipe | ...` line prints the resolved lr and batch — read it.
+#
+# 2026-08-09: the 1-GPU base was doubled 32 @ 5e-5 -> 64 @ 1e-4 (linear scaling
+# held), because the 5e-5 1-GPU multi-session run underperformed.  This ALSO moves
+# the 4-GPU recipe (128 @ 2e-4 -> 256 @ 4e-4), so the July 4-GPU checkpoints
+# (tf_mse_6sess_4gpu, tf_stats_6sess_4gpu) were trained at the OLD numbers.  To
+# reproduce them, override explicitly:
+#   trainer.data.train_batch_size=16 trainer.grad_accum_step=1 \
+#     trainer.optimizer.lr=5e-5 trainer.scheduler.max_lr=5e-5
+#
+# max_epochs is an OPTIONAL extra cap (null = run the full max_steps).  Setting
+# it alone (max_steps: null) derives the budget from the dataset size, which
+# makes runs on different session counts non-comparable — prefer max_steps.
+max_steps: 30000
+max_epochs: null
+
+use_bf16: true
+max_grad_norm: 1.0
+# Micro-batches per optimizer step, so the effective batch is
+# train_batch_size x grad_accum_step x world_size.  2 (was 1) since 2026-08-09:
+# per-device 64 OOMs a 40 GB A40 on both readouts (6-session per-region, and
+# 1-session use_spatial_field, which attends every neuron against the M anchors),
+# and 32 x 2 is the SAME optimization at half the activation memory.  Accumulation
+# is exact here — accelerate gates step/zero_grad/scheduler on sync_gradients and
+# divides the loss by grad_accum_step — with one wart: accelerate force-syncs at
+# the end of each dataloader pass, so if a session's micro-batch count is odd, one
+# optimizer step per epoch accumulates a single micro-batch (half-size gradient).
+# Set data.effective_batch_size and grad_accum_step: null instead to go back to a
+# GPU-count-INVARIANT effective batch, in which case accumulation is derived from
+# it (see trainer._resolve_batching) — note the LR would still be world_size-
+# scaled, so change _make_optimizer too if you do.
+grad_accum_step: 2
+seed: 42
+deterministic: false
+
+# Stop early when val mean BPS has not improved for this many CONSECUTIVE
+# validations (null = off, run the full max_steps).  With one fixed max_steps
+# shared by every regime, this is what keeps a small single-session run from
+# burning the whole budget long after it has converged.
+early_stop_patience: null
+
+# region_loss_ema_alpha: smoothing for the per-region training-loss EMA
+#   (monitoring only — every region is reconstructed each step; there is no
+#   curriculum / per-sample target sampling).
+region_loss_ema_alpha: 0.99
+
+# Poisson-GLM behavior→spikes reference baseline (L-BFGS); per-region BPS
+# logged during validation as val/baseline/<region>_metric (+ .../mean_metric).
+#   log_baseline: fit + log the baseline (set false to skip).
+#   baseline_max_trials: cap on train ROWS per (session, regime) fit (null = all).
+#     The trial and ITI fits are each capped separately.  500 keeps every trial
+#     row (260-400 per session) and subsamples only the ITI fit (980-2082 rows),
+#     so the per-run fit is ~3x cheaper and the trial reference is unchanged.
+#   baseline_ridge: L2 penalty on the GLM weights (excludes intercept).
+log_baseline: true
+baseline_max_trials: 500
+baseline_ridge: 1.0e-2
+
+# Cadences are in OPTIMIZER steps, so they mean the same thing (same number of
+# samples seen) on 1 GPU and on 4.  validate_every is deliberately coarse:
+# `best/` is picked by the max over all validations, so validating too often
+# turns model selection into "take the max of N noisy val estimates".
+# 1000 (was 250): with ITI rows the val split is ~5x larger (143-220 rows per
+# session vs 32-50 trials), so a 250-step cadence spent most of the wall clock
+# on validation.  At 1000 a 30k-step run validates 30 times instead of 120.
+validate_every: 1000
+checkpoint_every: 250
+permanent_checkpoint_every: 10000
+log_every: 100
+plot_every: 500
+
+# Validation metric (single entry — region targets all route through "spikes").
+val_metric:
+  spikes: bps
+
+# SINGLE-GPU LR; the trainer multiplies it by world_size (_make_optimizer), so
+# 1 GPU -> 1e-4 and 4 GPUs -> 4e-4.  Paired with an effective batch of 64 x
+# world_size (train_batch_size 32 x grad_accum_step 2), i.e. the old 32 @ 5e-5
+# base doubled on both axes.  A flat 2e-4 on
+# a batch of 64 was unstable for the 1-GPU 6-session run, but 1e-4 keeps the
+# linear-scaling ratio the stable 4-GPU runs used.
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 1.0e-4
+  weight_decay: 0.05
+  eps: 1.0e-8
+
+# max_lr must match optimizer.lr — OneCycleLR overrides the optimizer's own lr
+# at every step, so a mismatch silently wins.
+scheduler:
+  _target_: torch.optim.lr_scheduler.OneCycleLR
+  max_lr: 1.0e-4
+  pct_start: 0.15
+  div_factor: 10
+  anneal_strategy: cos
+
+data:
+  # Unused while grad_accum_step is pinned (kept for the GPU-invariant
+  # alternative: set this AND grad_accum_step: null to derive accumulation).
+  effective_batch_size: null
+  # Per-DEVICE MEMORY knob, NOT the recipe's batch: the effective batch is
+  # train_batch_size x grad_accum_step x world_size (1 GPU -> 64, 4 -> 256), and
+  # the LR scales with world_size to match.  32 x accum 2 (not 64 x 1) because 64
+  # per device OOMs a 40 GB A40; halve this and double grad_accum_step again if a
+  # bigger model or a fuller session still does not fit — the recipe is unchanged
+  # as long as the product holds.
+  train_batch_size: 32
+  # SessionBatchSampler emits only FULL batches (accelerate's BatchSamplerShard
+  # silently drops short ones under DDP), so any per-session remainder is never
+  # scored.  Val splits are 32-50 trials, so a small val batch keeps essentially
+  # every held-out trial in the metric — with 16 a 36-trial session lost 4 (11%),
+  # and single-session model selection ran on just 32 trials.
+  val_batch_size: 4
+  test_batch_size: 16
+  train_shuffle: true
+  val_shuffle: false
+  # Per-batch trial / non-trial (ITI) mix, TRAIN batches only (val scores whatever
+  # it holds and splits the metric at scoring time).  null = the split's natural
+  # composition, which is 71-89% ITI since the inter-trial windows landed.  A
+  # number in [0, 1] pins each batch to round(train_batch_size * ratio) ITI rows:
+  # 0.5 = half and half, 0.0 = trial-only (the pre-ITI regime), 1.0 = ITI-only.
+  # The batch COUNT per epoch is unchanged — the smaller pool is revisited more
+  # often, not the epoch shortened.
+  non_trial_ratio: null
+  # Three-way per-batch composition, overriding non_trial_ratio when set:
+  #   trial / non_trial_active / non_trial_static, fractions (renormalised).
+  # "static" = an ITI row whose behavioural-movement index is below
+  # `static_percentile` of the SAME session's trial-row movement — an absolute
+  # threshold, not a median split.  Measured on the 6-session train union, ITI rows
+  # are 83% of all rows and 54% of those are static at p25, so the natural mix puts
+  # ~27% of every batch (at non_trial_ratio=0.5) into a regime that scores ~0 BPS.
+  # A global static THRESHOLD is not neutral across sessions (it labels 26% of
+  # 239dd3c9's ITI rows static vs 77% of 2bdf206a's), which is why the cap is applied
+  # per batch, per session, rather than by filtering rows out of the dataset.
+  # Set batch_mix to null to keep the historical two-way behaviour.
+  batch_mix: null
+  static_percentile: 25.0
+  # Which rows the datasets expose: "all" | "trial" | "non_trial".  Training keeps
+  # "all" and shapes the mix with non_trial_ratio instead; eval has its own
+  # top-level `eval_rows` (default "trial") so its numbers stay comparable to the
+  # pre-ITI runs.
+  row_filter: all
+  num_workers: 8
+  persistent_workers: true
+  pad_value: -1.0
+  max_time_len: 60
+  max_space_len: 2048   # >= max neurons in any session (else spikes truncate but cluster_regions don't -> r2i IndexError)
+  load_meta: true

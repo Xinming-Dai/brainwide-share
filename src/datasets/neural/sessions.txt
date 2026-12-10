@@ -1,0 +1,12 @@
+# One session (eid) ID per line, sorted.  Maps to nn.Embedding indices in
+# BrainWide via read_sessions().  Auto-maintained by preprocess.py; every
+# eid present in the training corpus must appear here (the model raises on
+# missing IDs).
+#
+# Lines starting with '#' and blank lines are ignored.
+0802ced5-33a3-405e-8336-b65ebc5cb07c
+0841d188-8ef2-4f20-9828-76a94d5343a4
+239dd3c9-35f3-4462-95ee-91b822a22e6b
+2bdf206a-820f-402f-920a-9e86cd5388a4
+3e6a97d3-3991-49e2-b346-6948cb4580fb
+4a45c8ba-db6f-4f11-9403-56e06a33dfa4

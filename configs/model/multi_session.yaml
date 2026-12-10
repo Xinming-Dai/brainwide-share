@@ -1,0 +1,164 @@
+# @package model
+# DEFAULT preset (~17.7M-param MAE trunk; 106M total).  Each region name in the
+# union (regions.txt) gets its own spike encoder + detokenizer, reused across
+# every session that records it — same region -> same detokenizer.
+#
+# The name is historical: this is a CAPACITY preset, not a session-count preset.
+# scripts/train.sh uses it for single-session runs too, so a 1-session and a
+# 6-session run differ only in how much data is loaded.  See single_session.yaml
+# for the small-model ablation variant.
+model_dim: 384
+inter_size: 1536
+# Two-tower MAE: encoder over visible behavior/video, decoder over
+# [encoded context | per-region query tokens] (shallower).
+encoder_depth: 7
+decoder_depth: 3
+num_heads: 6
+dropout: 0.1
+act: silu
+mlp_bias: true
+attention_bias: true
+fixup_init: true
+rope_base: 10000.0
+use_gradient_checkpointing: true
+dynamic_mask_ratio_min: 0.0
+dynamic_mask_ratio_max: 0.3
+# Cross-region prediction (region-side MAE): every step samples
+# n ~ randint(min, max) target regions, feeds the rest as spike context.
+# region_target_max = 0 disables it (pure encoding).
+#
+# max=4 (was 1).  Only the SAMPLED target regions get a decoder loss, and each
+# region owns its own detokenizer/NeuronIDEmbedder — so with max=1 on a 7-region
+# session every region's readout saw 1/7 of the updates an encoding run gives it,
+# and the trunk gradient was a 1-region sample instead of a 7-region average
+# (~sqrt(7) noisier at the same magnitude).  That, not the task, is why
+# `--mode all` trailed `--mode encoding` step-for-step.  n is clamped to
+# `<= R_active - 1` so >=1 context region always remains, so on a 7-region session
+# this draws n ~ U{1..4} (mean 2.5) and still leaves 3-6 context regions.
+region_target_min: 1
+region_target_max: 4
+# Global locate→identify spatial readout (opt-in; set by --spatial_field).  See
+# single_session.yaml / DESIGN_global_readout.md.  false = per-region path.
+use_spatial_field: false
+# Weight on the spatial-readout parcel-mean aux (mu_loc -> per-region PSTH).
+aux_parcel_mean: 0.0
+# Training objective: "mse" (DEFAULT — regress the Gaussian-smoothed, per-neuron
+# z-scored target and de-standardize to a rate) or "poisson" (raw counts, Poisson
+# NLL) — the same switch the TCN baseline runs under, which defaults to "mse" too,
+# so a TF and a TCN run are method-comparable out of the box.  input_norm z-scores
+# the behavior/video inputs per session with fixed train stats.
+# objective/input_norm/region_tokenizer.zero_init_readout FLIP AS A SET;
+# `--objective poisson` and `--spatial_field` in scripts/train.sh flip all three
+# back.  See src/config.py / src/models/normalization.py.
+objective: mse
+smooth_sigma: 2.0
+input_norm: true
+# LFP (--lfp).  lfp_tokens: probe = one token per probe; region = one token per
+# (probe, region) channel group, needed to withhold a target region's own LFP
+# (lfp_exclude_target, with a 3-D buffer around that region).  spike_context=false
+# keeps per-step target sampling but feeds no other-region spikes (LFP-only arm).
+lfp_tokens: probe
+lfp_exclude_target: false
+lfp_exclude_buffer_um: 200.0
+lfp_hidden_dim: 64
+spike_context: true
+
+region_tokenizer:
+  window_len: 60
+  hidden_dim: 128
+  num_layers: 2
+  num_heads: 4
+  tf_drop_rate: 0.1
+  # RegionSpikeEncoder (cross-region task): query tokens + neuron dropout.
+  # dropout ratio ~ U(low, high) per sample, dropping whole context neurons for the
+  # whole window.  0.3 (was 0.0 = off): nothing else stops the model leaning on the
+  # spike-context arm, and the context is now z-scored, so a dropped neuron reads as
+  # "at its mean rate" rather than "silent".  Inert when region_target_max = 0.
+  num_queries: 64
+  dynamic_dropout_low: 0.0
+  dynamic_dropout_high: 0.3
+  calib_batch_size: 64
+  # Neuron-signature source (ablation): calibration (default) | merfish | ephys
+  # | calibration_merfish_ephys.  Feature sources derive the per-neuron signature
+  # from STATIC atlas features (needs cluster_merfish/_ephys in the h5 metadata);
+  # the fused source adds them to the (raw) calibration embedding.  No xyz enters
+  # the model (used offline only for the feature lookup).  See config.py.
+  signature_source: calibration
+  # "stats" token: COMPUTED calibration fingerprint (rate stats + autocorrelation
+  # + spectrum + population coupling) over the same fixed train-split trials, used
+  # INSTEAD of learning the neuron signature with an MLP.  Width =
+  # 5 + acf_lags + fft_bands + (corr_dims if use_corr) = 57 here.  Inert unless
+  # "stats" is in signature_source (e.g. --signature stats, stats_waveform).
+  stats_acf_lags: 20
+  stats_fft_bands: 16
+  stats_use_corr: true
+  stats_corr_dims: 16
+  # Feed [subject, session] prefix tokens into each region detokenizer as extra
+  # K/V (session identity beyond the calibration signature).  Set false to ablate.
+  use_identity_tokens: true
+  # Readout ablation: cross_attn (default) | linear | mlp.  linear/mlp are
+  # per-(session, region) heads built lazily at calibration time; mlp hidden width
+  # = round(readout_mlp_hidden_scale * N_r).  NOTE: linear/mlp are NOT cross-session
+  # shareable, so they only make sense for single-session ablation.  Removable.
+  readout_type: cross_attn
+  readout_mlp_hidden_scale: 2.0
+  # Zero the readout's final projection at init.  Paired with model.objective="mse",
+  # where it makes the untrained model exactly the per-neuron mean-rate null model
+  # (BPS = 0 at step 0) instead of starting below it.  Must go back to false under
+  # objective="poisson" (see src/config.py).  See src/config.py.
+  zero_init_readout: true
+  # Global spatial readout (model.use_spatial_field): M coarse field latents +
+  # K_gs fine GS anchors (small for the current regime).
+  num_anchors: 32
+  # Tied to num_anchors: the context read-in pools neurons into the SAME number of
+  # location-anchor tokens the field uses (strict basis-tied mirror of the detok).
+  # Encoder groups produced by GlobalSpikeTokenizer.  NOT tied to num_anchors:
+  # each of these is a whole T-token ENCODER group, so 32 of them put the encoder
+  # at 2 + (13+32)*60 = 2702 tokens vs ~1050 for the per-region path — ~6.6x the
+  # attention FLOPs in a 7-layer encoder, and the single largest reason the
+  # spatial arm ran at a third of the other arms' step rate.  16 keeps a real
+  # location-anchor basis at 1742 encoder tokens.  (2026-08-16, was 32.)
+  num_ctx_tokens: 16
+  # Depth of the two readout arms (identify_layers: null = follow locate_layers).
+  # 2 matches the per-region detokenizer's num_layers.  ONE shared readout serves
+  # every neuron of every session here where the per-region path gets R dedicated
+  # detokenizers — measured on the cmp6 checkpoints, 1.04M readout params against
+  # 80.8M — so depth+width is where that gap gets closed.  Spend it here rather
+  # than on num_anchors, which adds M*T DECODER tokens quadratically.
+  # (2026-08-16, was 1 / null.)
+  locate_layers: 2
+  identify_layers: 2
+  # Scale of the FIXED orthogonal anchor identity code (DCT rows), in units of the
+  # sinusoidal time-PE norm sqrt(model_dim/2).  The M anchor query groups are
+  # permutation-identical apart from this and are read by ONE shared readout, so
+  # nothing else breaks their symmetry — the learned zero-init anchor_pe it
+  # replaces never did: 98.6% collinear after 8000 steps, distinguishing component
+  # 0.010 against a time PE of 13.9, i.e. a rank-~1 field.  0 = ablate (collapse).
+  # (2026-08-17, new.)
+  anchor_code_scale: 1.0
+  gs_k: 16
+  gs_hidden: 64
+  # Learned per-anchor codebook width, added to the atlas payload before the
+  # Gaussian interpolation.  gs is the readout's only location channel and the
+  # 82 atlas features cap it: measured participation ratio 6.47 raw, 1.52 after
+  # pooling.  A per-anchor code lifts that to the number of distinct
+  # neighbourhoods the recordings touch (1,708 over the 6 sessions) while staying
+  # spatially smooth (same kernel).  0 = atlas features only.  (2026-08-17, new.)
+  gs_code_dim: 32
+  # Normalize the k-NN distances by the k-th before the kernel, so sigma is
+  # unitless and density-adaptive.  The absolute kernel could NOT learn its own
+  # bandwidth: at 296µm over the 16 nearest atlas anchors it sat on a plateau
+  # (15.57 effective anchors of 16) and log_sigma came out of two full runs
+  # bit-identical to its init.  At sigma_rel 0.4: 11.27 effective anchors and 8x
+  # the gradient sensitivity.  (2026-08-17, new.)
+  gs_normalize_knn_dist: true
+  gs_sigma_rel_init: 0.4
+  # Absolute-metre bandwidth — used ONLY when gs_normalize_knn_dist is false.
+  # Meaningful only against the brain-wide anchor atlas
+  # (<data_path>/ephys/gs_anchors.npz, 250µm voxels -> 16th NN at ~389µm); against
+  # the recorded-neuron bootstrap the 16 nearest anchors sit within ~40µm and every
+  # Gaussian weight collapses to uniform.
+  gs_sigma_init_um: 300.0
+  drop_location: 0.1
+  drop_identity: 0.0   # off for now (was 0.5): always feed identity tokens so the
+                       # detokenizer gets full per-neuron signal on recorded neurons

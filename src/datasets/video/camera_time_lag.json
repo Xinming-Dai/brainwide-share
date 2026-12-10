@@ -1,0 +1,37 @@
+{
+  "_README": [
+    "Per-session camera-clock corrections, in SECONDS, keyed by eid then view.",
+    "",
+    "MEANING: a positive lag L means the frame stamped time t in that camera's",
+    "alf/_ibl_<view>Camera.times.npy actually shows session time t - L.  Every",
+    "consumer therefore applies `frame_times -= L` before aligning to neural bins.",
+    "Sessions absent from this file need no correction (lag 0) -- the default, so",
+    "adding an entry can only affect the session named in it.",
+    "",
+    "HOW THESE WERE MEASURED (2026-08-23, scratch/refine_video_lag.py): decode the",
+    "raw mp4, take mean |frame-to-frame pixel difference| as a movement signal on the",
+    "CAMERA clock, and cross-correlate it against behaviour channels on the SESSION",
+    "clock (h5 window start + bin centres), scanning lag on a 0.02 s grid over a 600 s",
+    "span with parabolic sub-step refinement.  Three independent references are used:",
+    "left-paw (DLC pose), left-whisker (camera motion energy) and wheel (rotary",
+    "encoder -- never touches the camera pipeline, so agreement there rules out a",
+    "DLC/motion-energy artefact).  An entry is only added when all three agree.",
+    "",
+    "2bdf206a (UCLA037): left  paw +9.321 / wheel +9.336 / whisker +9.321  -> 9.33",
+    "                    right paw +9.576 / wheel +9.597 / whisker +9.549  -> 9.57",
+    "  r at the peak is 0.39-0.71 against ~0.00-0.09 at lag 0, and the lag is constant",
+    "  across the session (identical at t = 831 / 1931 / 2987 s), so it is a fixed",
+    "  offset, not a clock drift.  The other five sessions measured +0.00 on BOTH",
+    "  cameras and are deliberately not listed.",
+    "",
+    "Verification after applying it (per-bin video-latent motion vs behaviour, train",
+    "split): left paw 0.156 -> 0.709, wheel 0.153 -> 0.490; right paw 0.171 -> 0.523,",
+    "wheel 0.169 -> 0.434.",
+    "",
+    "Keys beginning with '_' are ignored by the loader."
+  ],
+  "2bdf206a-820f-402f-920a-9e86cd5388a4": {
+    "left": 9.33,
+    "right": 9.57
+  }
+}

@@ -1,0 +1,112 @@
+# @package model
+# Ported facemap-style TCN encoder (Tianshu Tan's IBLChronic_RRR_TCN
+# run_tcn_global_chronic.py) as an ENCODING-ONLY reference architecture, run
+# through this repo's dataloader / splits / trainer / calibration / BPS metric so
+# the comparison against the BrainWide transformer is apples-to-apples.
+#
+#   sbatch scripts/train.sh --arch tcn --mode encoding
+#   sbatch scripts/inference/eval.sh --arch tcn --mode encoding --checkpoint_path <CKPT>/best
+#
+# Cross-region is NOT supported (upstream has no such path): region_target_max is
+# pinned to 0 and forward() rejects context_mods, so --mode all / cross_region will
+# raise rather than silently mis-score.
+arch: tcn
+
+# model_dim is the readout input width.  Keep it EQUAL to tcn.n_latents so each
+# region's linear head reads the core's latents directly, with no intervening
+# projection — that makes the head exactly upstream's Linear(n_latents, N_s),
+# split per region.  (If they differ, a single Linear bridges them.)
+model_dim: 256
+
+# --- Transformer-only fields (inert under arch: tcn, kept so the ModelConfig
+# dataclass and any shared Hydra overrides still resolve) ---------------------
+inter_size: 512
+encoder_depth: 5
+decoder_depth: 2
+num_heads: 4
+dropout: 0.1
+act: silu
+mlp_bias: true
+attention_bias: true
+fixup_init: true
+rope_base: 10000.0
+use_gradient_checkpointing: false
+use_spatial_field: false
+aux_parcel_mean: 0.0
+
+# Input-modality dropout.  Upstream has NONE, so the faithful setting is 0 — the
+# TCN always sees every behavior/video stream.  Raise it only if you deliberately
+# want both architectures compared under the same augmentation.
+dynamic_mask_ratio_min: 0.0
+dynamic_mask_ratio_max: 0.0
+
+# Encoding only — cross-region is not part of this architecture.
+region_target_min: 1
+region_target_max: 0
+
+# --- TCN trunk ---------------------------------------------------------------
+tcn:
+  # facemap Core geometry (upstream defaults).  n_kp: null = one channel per input
+  # feature.  kernel_size is clamped to the trial length at build time, matching
+  # upstream's min(kernel_size, n_bins) — with the usual 60-bin trials it becomes 60.
+  n_kp: null
+  n_filt: 10
+  kernel_size: 201
+  n_layers: 1
+  n_med: 50
+  n_latents: 256
+  relu_wavelets: true
+  relu_latents: true
+  # "poisson" = same loss/target as BrainWide (isolates the architecture).
+  # "mse"     = upstream's objective (smoothed + z-scored target, MSE), which
+  #             reproduces her METHOD.  A model trained under "mse" is comparable
+  #             to the transformer on BPS but NOT on training loss.
+  objective: mse
+  smooth_sigma: 2.0
+  # Upstream's temporal-smoothness penalty on the conv bank (SMOOTHING_PENALTY=0.5).
+  smoothing_penalty: 0.5
+  # Keypoint-glitch robustness, both off (see TCNConfig): clamp z-scored inputs to +-input_clip; gate MM keypoint features by their likelihood.
+  input_clip: null
+  likelihood_gate: false
+
+# --- Readout -----------------------------------------------------------------
+# readout_type is FORCED to "linear" for this arch (per-(session, region)
+# nn.Linear built lazily at calibration), matching upstream's per-session linear
+# head.  The cross-attention detokenizer is part of the BrainWide design under
+# test, so it is deliberately not used here.  calib_batch_size still controls how
+# many train trials the "mse" objective's target stats are computed from.
+region_tokenizer:
+  window_len: 60
+  hidden_dim: 128
+  num_layers: 2
+  num_heads: 4
+  tf_drop_rate: 0.1
+  num_queries: 64
+  dynamic_dropout_low: 0.0
+  dynamic_dropout_high: 0.0
+  calib_batch_size: 64
+  signature_source: calibration
+  # "stats" token: COMPUTED calibration fingerprint (rate stats + autocorrelation
+  # + spectrum + population coupling) over the same fixed train-split trials, used
+  # INSTEAD of learning the neuron signature with an MLP.  Width =
+  # 5 + acf_lags + fft_bands + (corr_dims if use_corr) = 57 here.  Inert unless
+  # "stats" is in signature_source (e.g. --signature stats, stats_waveform).
+  stats_acf_lags: 20
+  stats_fft_bands: 16
+  stats_use_corr: true
+  stats_corr_dims: 16
+  use_identity_tokens: false
+  readout_type: linear
+  readout_mlp_hidden_scale: 2.0
+  # Zero the readout's final projection at init.  Set with model.objective="mse",
+  # where it makes the untrained model exactly the per-neuron mean-rate null model
+  # (BPS = 0 at step 0) instead of starting below it.  See src/config.py.
+  zero_init_readout: false
+  num_anchors: 32
+  num_ctx_tokens: 8
+  locate_layers: 1
+  gs_k: 16
+  gs_hidden: 64
+  gs_sigma_init_um: 300.0
+  drop_location: 0.1
+  drop_identity: 0.5

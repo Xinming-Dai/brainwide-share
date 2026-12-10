@@ -1,0 +1,71 @@
+# @package model
+# Reduced-rank regression encoder (pose2visual's RRRGD, the "RRR" next to the CNN/TCN in
+# scripts/delta/lightningpose_encoding/step2_run_encoding.sh) as an ENCODING-ONLY
+# reference architecture, run through this repo's dataloader / splits / trainer /
+# calibration / BPS metric so the comparison against the TCN and the BrainWide
+# transformer is apples-to-apples.
+#
+#   sbatch scripts/train.sh --arch rrr --mode encoding
+#   sbatch scripts/inference/eval.sh --arch rrr --mode encoding --checkpoint_path <CKPT>/best
+#
+# Cross-region is NOT supported: region_target_max is pinned to 0 and forward() rejects
+# context_mods, so --mode all / cross_region will raise rather than silently mis-score.
+# The objective is always mse (smoothed, z-scored target) — RRR is linear in that space.
+arch: rrr
+
+# --- Transformer-only fields (inert under arch: rrr, kept so the ModelConfig
+# dataclass and any shared Hydra overrides still resolve) ---------------------
+model_dim: 256
+inter_size: 512
+encoder_depth: 5
+decoder_depth: 2
+num_heads: 4
+dropout: 0.1
+act: silu
+mlp_bias: true
+attention_bias: true
+fixup_init: true
+rope_base: 10000.0
+use_gradient_checkpointing: false
+use_spatial_field: false
+aux_parcel_mean: 0.0
+
+# Input-modality dropout.  Upstream has NONE, so the faithful setting is 0.
+dynamic_mask_ratio_min: 0.0
+dynamic_mask_ratio_max: 0.0
+
+# Encoding only — cross-region is not part of this architecture.
+region_target_min: 1
+region_target_max: 0
+
+# --- RRR ---------------------------------------------------------------------
+rrr:
+  # Rank of the temporal basis V (shared across sessions); upstream n_comp.
+  n_comp: 3
+  # Ridge on beta.  Upstream's l2=100 acts on a SUMMED squared error over ~300 train
+  # trials; here it is divided by l2_ref_trials * T * N to match that relative scale.
+  l2: 100.0
+  l2_ref_trials: 300.0
+  smooth_sigma: 2.0
+  input_norm: true
+
+# --- Readout -----------------------------------------------------------------
+# Only used for region_list / get_region_to_indices / calibration plumbing; RRR has
+# its own U / bias per (session, region).  readout_type "linear" (output_dim 1 in
+# build._build_rrr) keeps the unused per-region heads negligible.
+# calib_batch_size controls how many train trials the mse target stats come from.
+region_tokenizer:
+  window_len: 60
+  hidden_dim: 128
+  num_layers: 2
+  num_heads: 4
+  tf_drop_rate: 0.1
+  num_queries: 64
+  dynamic_dropout_low: 0.0
+  dynamic_dropout_high: 0.0
+  calib_batch_size: 64
+  signature_source: calibration
+  use_identity_tokens: false
+  readout_type: linear
+  readout_mlp_hidden_scale: 2.0
+  zero_init_readout: false

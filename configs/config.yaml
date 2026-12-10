@@ -1,0 +1,82 @@
+defaults:
+  # Capacity preset, NOT a session-count switch — single- and multi-session runs
+  # use the same architecture so they stay comparable.  `model=single_session` is
+  # the small-trunk ablation.  Must be the same for train.py and eval.py, or eval
+  # silently rebuilds a different architecture and load_state_dict(strict=False)
+  # leaves whole modules at random init.
+  - model: multi_session
+  - trainer
+  - _self_
+
+# Required runtime parameters
+# session_id: a single eid, a list of eids ([e1,e2,...]) for multi-session
+# pretraining, or the string "all" (every session with a processed train_<eid>.h5).
+# Multi-session batches are session-homogeneous (see SessionBatchSampler).
+session_id: ???
+data_path: ???
+log_path: null
+checkpoint_base: null
+
+# Checkpoint path for eval (train computes it automatically)
+checkpoint_path: null
+
+# Optional explicit run / checkpoint-dir name. When set, the run dir is just
+# <checkpoint_base>/checkpoints/<run_name> instead of the auto-generated
+# multi{N}_in_{input_mods}_out_{target_mods} name (which overflows the 255-char
+# filename limit once many input_mods are listed). null = auto name.
+run_name: null
+
+# Resume training (opt-in): pass an accelerate state dir (e.g. <run>/last, or the
+# <run> dir itself) to continue that run — loads model/optimizer/scheduler +
+# step/epoch and writes new checkpoints back into the same run dir. null = fresh.
+resume_state_dir: null
+
+# Modalities
+# The model maps behavior/video -> all-region spikes (spikes are the target only).
+# data_streams names every modality loaded by the dataset; non-spike entries
+# (behaviors, video_latents_<view>) are the encoder inputs.
+# Video latents are per-camera-view; valid keys are video_latents_left,
+# video_latents_right, video_latents_back. Each view loads its own h5 and
+# gets its own BehaviorEmbedder + per-time token.
+#   input_mods:  which behavior/video to feed the encoder. Empty = all available
+#                extras. (Train randomly masks a subset; validation always uses all.)
+#   target_mods: which brain regions to reconstruct / score. Empty = all active
+#                regions. (Region names like "VISa".)
+# Examples:
+#   data_streams: [spikes, wheel, choice, block, reward, video_latents_left, video_latents_right]
+data_streams: [spikes]
+input_mods: []
+target_mods: []
+
+# Eval-only settings
+# eval_mode (test only): "encoding" feeds behavior/video → all regions; "cross_region"
+# does leave-one-region-out (behavior/video + every other region's spikes → that region).
+eval_mode: encoding
+# eval_rows (test only): which windows to score — "trial" (default), "all", or
+# "non_trial".  Test splits hold inter-trial (ITI) windows since 2026-08-17 and they
+# are 71-89% of the rows; BPS derives its null from the mean rate of the rows it is
+# given, so pooling them in moves the null as well as the average and breaks
+# comparability with every pre-ITI table.  Non-default values get their own results
+# dir (in_<tag>_rows-<value>) so they cannot overwrite trial-only numbers.
+eval_rows: trial
+# use_ensemble averages best_* checkpoint dirs; the trainer writes a single
+# best/, so default false (point checkpoint_path at the best/ dir). Set true
+# only if you have best_* ensemble dirs.
+use_ensemble: false
+save_plot: false
+# Cap on how many neurons get a single-neuron PSTH viz when save_plot=true
+# (per-neuron spectral clustering is slow). null = all scored neurons.
+max_plot_neurons: null
+
+# Optional: path to a YAML file mapping modality keys -> pretrained tokenizer checkpoint names
+tokenizer_ckpt_map_path: null
+
+# WandB project name
+project_name: IBL
+
+hydra:
+  job:
+    chdir: false
+  output_subdir: null
+  run:
+    dir: .

@@ -1,0 +1,12 @@
+# One subject (animal) ID per line, sorted.  Maps to nn.Embedding indices
+# in BrainWide via read_subjects().  Auto-maintained by preprocess.py; every
+# subject present in the training corpus must appear here (the model raises
+# on missing IDs).
+#
+# Lines starting with '#' and blank lines are ignored.
+DY_020
+NR_0020
+UCLA037
+UCLA049
+ZFM-02373
+ZFM-04308

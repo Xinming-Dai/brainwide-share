@@ -1,0 +1,186 @@
+{
+ "order": {
+  "lp": [
+   "nose_tip",
+   "pupil_top_r",
+   "pupil_bottom_r",
+   "pupil_right_r",
+   "pupil_left_r",
+   "paw_l",
+   "paw_r",
+   "tube_top",
+   "tube_bottom",
+   "tongue_end_l",
+   "tongue_end_r"
+  ],
+  "mm": [
+   "eye_back_left",
+   "eye_back_right",
+   "eye_bottom_left",
+   "eye_bottom_right",
+   "eye_front_left",
+   "eye_front_right",
+   "eye_top_left",
+   "eye_top_right",
+   "pupil_center_left",
+   "pupil_center_right",
+   "upperlip_right",
+   "upperlip_left",
+   "tongue_end_right",
+   "tongue_end_left",
+   "nose_tip",
+   "nose_top",
+   "nose_bottom",
+   "mouth",
+   "lowerlip",
+   "tongue_tip",
+   "pad_top_left",
+   "pad_top_right",
+   "pad_side_left",
+   "pad_side_right",
+   "ear_top_left",
+   "ear_top_right",
+   "ear_tip_left",
+   "ear_tip_right",
+   "ear_bottom_left",
+   "ear_bottom_right",
+   "ear_base_left",
+   "ear_base_right",
+   "wrist_left",
+   "wrist_right",
+   "d1_tip_left",
+   "d1_tip_right",
+   "d2_tip_left",
+   "d2_tip_right",
+   "d3_tip_left",
+   "d3_tip_right",
+   "d4_tip_left",
+   "d4_tip_right"
+  ],
+  "nk": [
+   "H1",
+   "H2",
+   "H3",
+   "H4",
+   "H5",
+   "H6",
+   "H7",
+   "H8"
+  ],
+  "nklp": [
+   "H1",
+   "H2",
+   "H3",
+   "H4",
+   "H5",
+   "H6",
+   "H7",
+   "H8"
+  ]
+ },
+ "kept": {
+  "lp": {
+   "left": [
+    "nose_tip",
+    "pupil_top_r",
+    "pupil_bottom_r",
+    "pupil_right_r",
+    "pupil_left_r",
+    "paw_r"
+   ],
+   "right": [
+    "nose_tip",
+    "pupil_top_r",
+    "pupil_bottom_r",
+    "pupil_right_r",
+    "pupil_left_r",
+    "paw_r"
+   ]
+  },
+  "mm": {
+   "left": [
+    "eye_back_left",
+    "eye_bottom_left",
+    "eye_front_left",
+    "eye_top_left",
+    "pupil_center_left",
+    "upperlip_left",
+    "nose_tip",
+    "nose_top",
+    "nose_bottom",
+    "mouth",
+    "lowerlip",
+    "pad_top_left",
+    "pad_side_left",
+    "ear_top_left",
+    "ear_tip_left",
+    "ear_bottom_left",
+    "ear_base_left",
+    "wrist_left",
+    "d1_tip_left",
+    "d2_tip_left",
+    "d3_tip_left",
+    "d4_tip_left"
+   ],
+   "right": [
+    "eye_back_right",
+    "eye_bottom_right",
+    "eye_front_right",
+    "eye_top_right",
+    "pupil_center_right",
+    "upperlip_right",
+    "nose_tip",
+    "nose_top",
+    "nose_bottom",
+    "mouth",
+    "lowerlip",
+    "pad_top_right",
+    "pad_side_right",
+    "ear_top_right",
+    "ear_tip_right",
+    "ear_bottom_right",
+    "ear_base_right",
+    "wrist_right",
+    "d1_tip_right",
+    "d2_tip_right",
+    "d3_tip_right",
+    "d4_tip_right"
+   ]
+  },
+  "nk": {
+   "left": [
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "H7",
+    "H8"
+   ]
+  },
+  "nklp": {
+   "left": [
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "H7",
+    "H8"
+   ]
+  }
+ },
+ "tongue": {
+  "lp": [
+   "tongue_end_l",
+   "tongue_end_r"
+  ],
+  "mm": [
+   "tongue_end_right",
+   "tongue_end_left",
+   "tongue_tip"
+  ]
+ }
+}

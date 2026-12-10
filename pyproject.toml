@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brainwide"
+version = "0.1.0"
+description = "IBL Brainwide Foundation Model — multimodal MAE transformer for spike prediction."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+# Notes on installing torch + torchvision with a specific CUDA build (e.g. cu128):
+# install them *before* `pip install -e .` so pip skips them here, e.g.
+#   pip install --index-url https://download.pytorch.org/whl/cu128 torch torchvision
+# Otherwise pip resolves them from PyPI, which usually picks a compatible wheel
+# for the host CUDA but isn't guaranteed to match cu128.
+dependencies = [
+    "torch",
+    "torchvision",
+    "numpy",
+    "pandas",
+    "omegaconf",
+    "nvidia-ml-py",
+    "hydra-core",
+    "submitit",
+    "tqdm",
+    "matplotlib",
+    "seaborn",
+    "scikit-learn",
+    "scipy",
+    "wandb",
+    "pynapple",
+    "ONE-api",
+    "iblutil",
+    "iblatlas",
+    "ibllib",
+    "ibl-neuropixel",
+    "paper-ephys-atlas @ git+https://github.com/int-brain-lab/paper-ephys-atlas.git",
+    "torchtnt",
+    "einops",
+    "torcheval",
+    "timm",
+    "datasets",
+    "transformers",
+    "accelerate",
+    "mambapy",
+    # vendored src/beast (ResNet-AE training + video inference)
+    "lightning",
+    "typeguard",
+    "jaxtyping",
+    "imgaug",
+    "opencv-python",
+    "Pillow",
+    "PyYAML",
+]
+
+[tool.setuptools]
+package-dir = { "" = "." }
+
+[tool.setuptools.packages.find]
+include = ["src"]

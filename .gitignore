@@ -1,0 +1,11 @@
+# Python bytecode caches
+__pycache__/
+*.py[cod]
+
+# SLURM job output (e.g. extract_frames.18349629.out, train.123456.out)
+*.out
+
+# Local data dir (e.g. extracted ephys/MERFISH .npz from extract_ephys.sh)
+data/
+skills/
+CLAUDE.local.md
