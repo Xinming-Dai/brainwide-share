@@ -1,12 +1,27 @@
 ---
 name: sparse_vs_dense_conf
-description: Run the TCN and RRR encoding baselines (behaviors + keypoints -> spikes, one model per session, trial rows, no video) on a dataset, comparing SPARSE keypoints (IBL Lightning Pose, lp) against DENSE keypoints (Mighty Mouse, mm), with the input set position + speed + likelihood. Covers prerequisites, a smoke test, the TCN runs, the RRR sweep and runs, and the summary table.
+description: Run the TCN and RRR encoding baselines (behaviors + keypoints -> spikes, one model per session, trial rows, no video) on a dataset, comparing SPARSE keypoints (IBL Lightning Pose, lp) against DENSE keypoints (Mighty Mouse, mm), with the best input set found so far - position + speed + likelihood on INTERPOLATED keypoints (interp + conf). Covers the finding, the keypoint cleaning step, a smoke test, the TCN runs, the RRR sweep and runs, and the summary table.
 ---
 
-# sparse vs dense keypoints, position + speed + likelihood
+# sparse vs dense keypoints, position + speed + likelihood on interpolated keypoints
 
 **Question.** Does a dense keypoint set (`mm`, 42 keypoints) predict spiking better than a sparse one (`lp`, 11)? Both arms get the same behaviors, the same model and the same recipe; only the keypoint source differs.
 Models: TCN (`--arch tcn`) and RRR (`--arch rrr`), encoding only, **one model per session**, **trial rows only**, **no video latents**.
+
+## Current finding (10 sessions, 1 seed per session and arm)
+**Use `interp + conf`.** Test BPS, mean of the 10 session means (mean over regions inside a session):
+
+| input set | TCN sparse | TCN dense | RRR sparse | RRR dense |
+|---|---|---|---|---|
+| `speed pos tongue` (raw keypoints) | 0.195 | 0.221 | 0.171 | 0.195 |
+| + `conf` (raw likelihood) | 0.205 | 0.232 | 0.176 | 0.193 |
+| **+ `interp` + `conf`** | **0.205** | **0.256** | **0.182** | **0.205** |
+
+- **dense > sparse with interp + conf: +0.051 (TCN) and +0.023 (RRR), higher in 10 of 10 sessions** for both models (exact Wilcoxon p = 0.002, Holm-corrected 0.012 for TCN). With raw keypoints and no `conf` the same contrast is only +0.026 (TCN: 8 of 10 sessions, Wilcoxon p = 0.08) and +0.024 (RRR), so the interpolation and `conf` are what make it clear.
+- interp + conf is the best (or tied-best) arm for every (model, keypoint set) pair, but the gain comes mostly from the **dense** set: dense interp + conf vs dense + conf is +0.024 TCN (9 of 10 sessions) and +0.011 RRR (10 of 10). For **sparse** TCN, interp adds nothing beyond `conf` (+0.000 +- 0.010); sparse RRR +0.006.
+- `conf` alone helps the TCN (+0.010 sparse, +0.011 dense, 9 of 10 sessions each) but not RRR dense (-0.002).
+- One session (`687017d4`) has tracker glitches that make raw dense worse than raw sparse (mean BPS of the kept neurons there: dense -0.04, sparse +0.09); interpolation is what repairs it. Check your own data for the same.
+- Caveats: one training run per session and arm (the tests do not include run-to-run variation), 10 sessions of one dataset, and the dense arm has about 3x the inputs of the sparse one.
 
 ## What is fed
 | | sparse (`--mm_keypoints sparse`) | dense (`--mm_keypoints dense`) |
@@ -15,12 +30,31 @@ Models: TCN (`--arch tcn`) and RRR (`--arch rrr`), encoding only, **one model pe
 | keypoint features `--mm_feat speed pos tongue conf` | per camera: speed (px/s), position (x, y px), raw likelihood `conf` of every kept keypoint, plus one `tongue` visible/invisible flag | same, more keypoints |
 
 - `speed pos conf` = the "position + speed + likelihood" input. `tongue` is kept so that the only change from the plain `speed pos tongue` runs is `conf`; drop it from `FEAT` if you want exactly three.
-- `conf` is the raw Lightning Pose likelihood in [0, 1]. It is never z-scored (the models z-score every other input per session with train-split stats).
+- `conf` is the raw likelihood in [0, 1]. It is never z-scored (the models z-score every other input per session with train-split stats).
 - Which keypoints each camera feeds is fixed in `src/datasets/video/mm_keypoints.json` (same rule for every session, no confidence filter). Stream names are `<lp|mm>-<left|right>-<speed|pos|conf|tongue>`.
+
+## What "interp" means (done once, when the keypoint h5s are written)
+A coordinate whose likelihood is **below 0.7** (NaN counts as missing) is treated as missing and **linearly interpolated in time**, per keypoint, over the whole session, **before** speed is computed and before binning to the neural rows:
+- speed = `hypot(gradient(x, t), gradient(y, t))` of the cleaned path, so a tracker jump does not become a speed spike;
+- gaps at row boundaries are filled from their neighbours; a leading / trailing gap holds the nearest good value;
+- the `likelihood` (the `conf` stream) is written **raw**, not interpolated.
+
+Without this, a keypoint the tracker cannot see (likelihood ~0) still gets coordinates that wander or jump, and after the per-session z-score a jump reaches |z| of 100-600 (a clean train set reaches ~20). Interpolation only changes the h5 files: **the train / eval flags are identical** for raw and interp runs, the two differ only in `BRAINWIDE_DATA`.
+
+Layout: keep the raw root and a second, cleaned root, so they can be A/B'd:
+```bash
+export RAW=<raw data root>  CLEAN=${RAW}_clean
+mkdir -p $CLEAN/video
+ln -sfn $RAW/neural $CLEAN/neural          # spikes + behaviors are shared
+ln -sfn $RAW/vocab  $CLEAN/vocab           # train.sh reads $BRAINWIDE_DATA/vocab
+# write the interpolated keypoint h5s to $CLEAN/video/{lp,mm}_keypoints/processed/{left,right}/{split}_<eid>.h5
+```
+`checkpoints/` is written under whichever root you export as `BRAINWIDE_DATA`, so the interp runs land in `$CLEAN/checkpoints`.
+After cleaning, spot-check the `max |z|` of position and speed per split in the loader log: it should be near the train maximum (~20), not hundreds. `model.tcn.input_clip=10` (a clamp of every z-scored TCN input to +-10) is available as a backstop for confident-but-wrong keypoints.
 
 ## Prerequisites (read-only checks, login node is fine)
 1. Environment: the repo's python env (`pip install -e .`, see CLAUDE.md).
-2. `export HOME_DIR=$PWD BRAINWIDE_DATA=<data root>`. `$BRAINWIDE_DATA` must contain:
+2. `export HOME_DIR=$PWD BRAINWIDE_DATA=<data root>`. A data root must contain:
    ```
    neural/processed/{split}_<eid>.h5                       # spikes + behaviors
    video/lp_keypoints/processed/{left,right}/{split}_<eid>.h5
@@ -39,58 +73,65 @@ Models: TCN (`--arch tcn`) and RRR (`--arch rrr`), encoding only, **one model pe
 5. Slurm: `train.sh` / `eval.sh` carry Delta partitions and a default account in their `#SBATCH` headers; `run_sessions.sh` overrides the account with `ACCOUNT`. Change the partitions in the headers if your cluster differs.
 
 ## Smoke test first (compute node, not the login node)
-One session, 20 steps, then read the startup stream/width lines and delete the run dir:
+One session, 20 steps, on the cleaned root, then read the startup stream/width lines and delete the run dir:
 ```bash
-sbatch --account=$ACCOUNT --mem=10G --time=0-00:10:00 scripts/train.sh --arch tcn --mode encoding --sessions <eid> \
+BRAINWIDE_DATA=$CLEAN sbatch --export=ALL --account=$ACCOUNT --mem=10G --time=0-00:10:00 scripts/train.sh --arch tcn --mode encoding --sessions <eid> \
   --mm_keypoints dense --mm_feat speed pos tongue conf --no_licks \
   trainer.data.row_filter=trial trainer.max_steps=20 --tag smoke_tcn.<eid>
 ```
 
 ## 1. TCN, sparse + dense, every session
+Main arm (interpolated keypoints, root `$CLEAN`):
 ```bash
-export BRAINWIDE_DATA=<data root>; export EIDS_FILE=<your eids file>; export ACCOUNT=<gpu account>
+export HOME_DIR=$PWD EIDS_FILE=<your eids file> ACCOUNT=<gpu account>
+export BRAINWIDE_DATA=$CLEAN SUFFIX=_nolick_interp_conf
 ARCH=tcn bash skills/sparse_vs_dense_conf/run_sessions.sh              # dry run: prints the sbatch lines
 ARCH=tcn SUBMIT=1 bash skills/sparse_vs_dense_conf/run_sessions.sh     # submit
 ```
-Per (session, arm) it submits a train job and an eval job (`--dependency=afterany`), tag `mm_<arm>_tcn_trial_nolick_conf.<eid>`, results under
+For the "what does interp add" comparison, repeat on the raw root: `BRAINWIDE_DATA=$RAW SUFFIX=_nolick_conf` (and `FEAT="speed pos tongue" SUFFIX=_nolick` for the no-`conf` baseline).
+Per (session, arm) it submits a train job and an eval job (`--dependency=afterany`), tag `mm_<arm>_tcn_trial<SUFFIX>.<eid>`, results under
 `$BRAINWIDE_DATA/checkpoints/<tag>/best/results/in_all/<eid>/{results.npz,per_region_bps.json}`.
 Defaults: 29 min / 10 G per train job (30,000-step schedule, early stop after 8 non-improving validations). If runs are cut by the wall clock
 (`TIMEOUT` is fine, `best/` is the best validation checkpoint), state "equal time, not equal steps" next to the numbers, or raise `TRAIN_TIME`.
 
 ## 2. RRR: sweep first, on ONE session, then run all sessions
 RRR hyperparameters (`n_comp`, `l2`, `lr`) depend on the input width, and `conf` widens it, so do not reuse numbers tuned without `conf`.
-Tune on the **dense** set (the wider one) and reuse the winner for sparse.
+Tune on the **dense** set (the wider one), on the cleaned root, and reuse the winner for sparse.
 ```bash
-export HOME_DIR=$PWD BRAINWIDE_DATA=<data root>
-DEVICE=cpu ACCOUNT=<account stem>-gpu SESSIONS=<one eid> SETS=mmdense TAG_PREFIX=cpu_conf_ \
+export HOME_DIR=$PWD BRAINWIDE_DATA=$CLEAN
+DEVICE=cpu ACCOUNT=<account stem>-gpu SESSIONS=<one eid> SETS=mmdenseconf TAG_PREFIX=cpu_interp_ \
   NCOMPS="2 3 5" L2S="200 600 2000" LRS="3e-4" \
-  EXTRA="--no_licks --mm_feat speed pos tongue conf trainer.data.row_filter=trial" SUBMIT=1 bash scripts/sweep_rrr.sh
-python scripts/analysis/collect_rrr_sweep.py --ckpt_root $BRAINWIDE_DATA/checkpoints     # winner = best validation mean BPS
+  EXTRA="--no_licks trainer.data.row_filter=trial" SUBMIT=1 bash scripts/sweep_rrr.sh
+python scripts/analysis/collect_rrr_sweep.py --ckpt_root $CLEAN/checkpoints     # winner = best validation mean BPS
 ```
-- `DEVICE=cpu` runs RRR on the CPU partition (the account is mapped `<stem>-gpu` -> `<stem>-cpu`); one job per `l2`, 6000 steps per cell. Leave `SUBMIT=1` off first to see the jobs.
+- `SETS=mmdenseconf` = `--mm_keypoints dense --mm_feat speed pos tongue conf` (`mmsparseconf` is the sparse twin). Leave `SUBMIT=1` off first to see the jobs.
+- `DEVICE=cpu` runs RRR on the CPU partition (the account is mapped `<stem>-gpu` -> `<stem>-cpu`); one job per `l2`, 6000 steps per cell.
 - A winner on the edge of a grid axis (e.g. the largest `l2`)? extend that axis and resubmit; finished cells are skipped.
 - `trainer.optimizer.lr` and `trainer.scheduler.max_lr` must be equal.
 
 Then all sessions with the winner:
 ```bash
-ARCH=rrr DEVICE=cpu ACCOUNT=<account stem>-cpu \
+BRAINWIDE_DATA=$CLEAN SUFFIX=_nolick_interp_conf ARCH=rrr DEVICE=cpu ACCOUNT=<account stem>-cpu \
   RRR_ARGS="model.rrr.n_comp=<k> model.rrr.l2=<l2> trainer.optimizer.lr=<lr> trainer.scheduler.max_lr=<lr>" \
   SUBMIT=1 bash skills/sparse_vs_dense_conf/run_sessions.sh
 ```
 (RRR on a GPU also works: drop `DEVICE=cpu` and use the GPU account.) Defaults on CPU: 8 G, 1 h 30 train, 1 h eval, 30,000 steps (`RRR_STEPS`).
+For the raw-root RRR arms reuse the same hyperparameters (`BRAINWIDE_DATA=$RAW`, `SUFFIX=_nolick_conf`) and say so next to the numbers.
 
 ## 3. Summary table
+An arm is `LABEL=TAG_PREFIX`; add `@<ckpt root>` when its runs live in a different root (the interp runs are under `$CLEAN/checkpoints`):
 ```bash
-python -I skills/sparse_vs_dense_conf/summarize.py --ckpt_root $BRAINWIDE_DATA/checkpoints --eids_file $EIDS_FILE \
-  --arm "TCN sparse=mm_sparse_tcn_trial_nolick_conf" --arm "TCN dense=mm_dense_tcn_trial_nolick_conf" \
-  --arm "RRR sparse=mm_sparse_rrr_trial_nolick_conf" --arm "RRR dense=mm_dense_rrr_trial_nolick_conf"
+python -I skills/sparse_vs_dense_conf/summarize.py --ckpt_root $CLEAN/checkpoints --eids_file $EIDS_FILE \
+  --arm "TCN sparse=mm_sparse_tcn_trial_nolick_interp_conf" --arm "TCN dense=mm_dense_tcn_trial_nolick_interp_conf" \
+  --arm "RRR sparse=mm_sparse_rrr_trial_nolick_interp_conf" --arm "RRR dense=mm_dense_rrr_trial_nolick_interp_conf" \
+  --arm "TCN dense raw conf=mm_dense_tcn_trial_nolick_conf@$RAW/checkpoints"
 ```
 Prints mean test BPS (mean over regions) per session and arm, the mean over sessions, and `n` (how many sessions had results; a `missing` is a failed run).
 
 ## Rules that must hold
-- **Every input flag at train is repeated at eval** (`--mm_keypoints`, `--mm_feat`, `--no_licks`, `--arch`). A mismatch loads with `strict=False` and does not raise, it scores garbage. `run_sessions.sh` does this for you; do it by hand if you evaluate manually.
+- **Every input flag at train is repeated at eval** (`--mm_keypoints`, `--mm_feat`, `--no_licks`, `--arch`) **and the same `BRAINWIDE_DATA`**: an eval pointed at the raw root scores an interp checkpoint on raw keypoints. A mismatch of flags loads with `strict=False` and does not raise, it scores garbage. `run_sessions.sh` does this for you; do it by hand if you evaluate manually.
 - Compare arms only at the **same sessions, same row filter (trial), same step budget / wall clock**. BPS is scored against the mean rate of the rows it is given, so only trial-only evals are comparable to each other.
-- A different feature set needs a different tag: change `SUFFIX` together with `FEAT` (e.g. `FEAT="speed pos tongue"` -> `SUFFIX=_nolick`), or the new runs mix checkpoints with the old ones.
+- A different feature set or data root needs a different tag: change `SUFFIX` together with `FEAT` and `BRAINWIDE_DATA`, or the new runs mix checkpoints with the old ones.
 - **Check how many steps each run reached** before trusting a number (`last/custom_checkpoint_0.pkl`, key `step`). A run below about 6,000 steps is invalid (slow node, cut off early): delete its run dir and rerun it. A rerun into an existing tag mixes checkpoints.
 - The dense arm has about 3x the inputs of the sparse one (that is the point of the comparison; state it next to the results). The RRR winner is tuned on dense and reused for sparse, where a different `l2` might be better.
 - Optional TCN-only ablation, likelihood gate (x, y multiplied by the likelihood): add `ROW_EXTRA="model.tcn.likelihood_gate=true" SUFFIX=_nolick_gate` to the TCN command (it is passed to train and eval). Not available for RRR.
