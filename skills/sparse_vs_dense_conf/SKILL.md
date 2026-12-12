@@ -33,7 +33,7 @@ Models: TCN (`--arch tcn`) and RRR (`--arch rrr`), encoding only, **one model pe
 - `conf` is the raw likelihood in [0, 1]. It is never z-scored (the models z-score every other input per session with train-split stats).
 - Which keypoints each camera feeds is fixed in `src/datasets/video/mm_keypoints.json` (same rule for every session, no confidence filter). Stream names are `<lp|mm>-<left|right>-<speed|pos|conf|tongue>`.
 
-## What "interp" means (done once, when the keypoint h5s are written)
+## What "interp" means, and how to create the data (done once, when the keypoint h5s are written)
 A coordinate whose likelihood is **below 0.7** (NaN counts as missing) is treated as missing and **linearly interpolated in time**, per keypoint, over the whole session, **before** speed is computed and before binning to the neural rows:
 - speed = `hypot(gradient(x, t), gradient(y, t))` of the cleaned path, so a tracker jump does not become a speed spike;
 - gaps at row boundaries are filled from their neighbours; a leading / trailing gap holds the nearest good value;
@@ -41,20 +41,35 @@ A coordinate whose likelihood is **below 0.7** (NaN counts as missing) is treate
 
 Without this, a keypoint the tracker cannot see (likelihood ~0) still gets coordinates that wander or jump, and after the per-session z-score a jump reaches |z| of 100-600 (a clean train set reaches ~20). Interpolation only changes the h5 files: **the train / eval flags are identical** for raw and interp runs, the two differ only in `BRAINWIDE_DATA`.
 
-Layout: keep the raw root and a second, cleaned root, so they can be A/B'd:
-```bash
-export RAW=<raw data root>  CLEAN=${RAW}_clean
-mkdir -p $CLEAN/video
-ln -sfn $RAW/neural $CLEAN/neural          # spikes + behaviors are shared
-ln -sfn $RAW/vocab  $CLEAN/vocab           # train.sh reads $BRAINWIDE_DATA/vocab
-# write the interpolated keypoint h5s to $CLEAN/video/{lp,mm}_keypoints/processed/{left,right}/{split}_<eid>.h5
+### Creating the keypoint h5s (raw and interp) with `align_keypoints_interp.sh`
+One script writes both: the raw h5s under `$RAW` and the interpolated ones under a second root `$CLEAN` (default `${RAW}_clean`), so raw and interp runs can be A/B'd. It also creates `$CLEAN/neural` and `$CLEAN/vocab` as symlinks to `$RAW`, because `train.sh` reads `$BRAINWIDE_DATA/neural` and `$BRAINWIDE_DATA/vocab`.
+
+Inputs it needs (CPU only, about 10 s and under 2 GB per session):
 ```
+$MM_ROOT/{left,right}Camera.poses_mm/_ibl_<view>Camera.mightyMouse.<eid>.pqt      # dense (mm); <kp>_x, <kp>_y, <kp>_likelihood columns
+$MM_ROOT/{left,right}Camera.poses_lp/_ibl_<view>Camera.lightningPose.<eid>.pqt    # sparse (lp), same columns
+$MM_ROOT/timestamps/_ibl_leftCamera.times.<eid>.npy                              # one time (s) per video frame, left camera clock for both cameras
+$RAW/neural/processed/{train,val,test}_<eid>.h5                                  # needs `start`, `end` (row window, s) and `spikes` (rows, bins, neurons)
+```
+```bash
+export HOME_DIR=$PWD RAW=<raw data root> MM_ROOT=<raw keypoint dir> EIDS_FILE=<eids file>
+python -I skills/sparse_vs_dense_conf/align_keypoints_interp.py --self_test          # login node ok: synthetic checks, 1 s
+N=$(grep -cvE '^\s*(#|$)' $EIDS_FILE)
+sbatch --account=<cpu account> --partition=<cpu partition> --array=0-$((N-1))%5 \
+  skills/sparse_vs_dense_conf/align_keypoints_interp.sh $EIDS_FILE                   # one session per task, raw + interp
+```
+Options (env): `THR` (default 0.7), `SOURCES` (default `"mm lp"`), `MODE=raw|interp|both`, `CLEAN`, `OVERWRITE=1`. Finished sessions are skipped. Each task prints, per camera, the fraction of keypoint-frames interpolated (worst keypoint) and per split `max |z|` of position and speed against the train stats. **Check those**: on the raw root a glitchy session shows `max |z|` in the hundreds, on the clean root it should drop to about the train maximum (~20).
+Output per (source, camera, split): `video/{mm,lp}_keypoints/processed/<view>/{split}_<eid>.h5` with `positions`, `likelihood` (raw), `speeds`, row-for-row with the neural h5. The neural rows must lie inside the video time range, otherwise it raises.
+On a synthetic session with a 10-frame glitch (likelihood 0.02, x = 900 px) it gave max x 900 -> 110 and max speed 24,300 -> 10.5 px/s, with the likelihood unchanged.
+
+Note: this script reads the Mighty Mouse parquet layout above. Keypoints in another layout need a loader that produces the same `x`, `y`, `likelihood` per frame (`load_view` is the only function to change).
+
 `checkpoints/` is written under whichever root you export as `BRAINWIDE_DATA`, so the interp runs land in `$CLEAN/checkpoints`.
 After cleaning, spot-check the `max |z|` of position and speed per split in the loader log: it should be near the train maximum (~20), not hundreds. `model.tcn.input_clip=10` (a clamp of every z-scored TCN input to +-10) is available as a backstop for confident-but-wrong keypoints.
 
 ## Prerequisites (read-only checks, login node is fine)
 1. Environment: the repo's python env (`pip install -e .`, see CLAUDE.md).
-2. `export HOME_DIR=$PWD BRAINWIDE_DATA=<data root>`. A data root must contain:
+2. `export HOME_DIR=$PWD BRAINWIDE_DATA=<data root>`. A data root must contain the following (the two keypoint folders are what `align_keypoints_interp.sh` writes, see above):
    ```
    neural/processed/{split}_<eid>.h5                       # spikes + behaviors
    video/lp_keypoints/processed/{left,right}/{split}_<eid>.h5
