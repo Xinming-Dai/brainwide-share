@@ -114,6 +114,7 @@ use_stim_contrast=false # --stim_contrast: ALSO feed contrastLeft / contrastRigh
 input_mods=()
 target_mods=()
 streams=()
+behaviors=()         # --behaviors a b c: REPLACE the IBL behavior list below (must match training)
 extra_args=()
 
 # Full behavior/video stream set (must match how the model was trained).
@@ -148,6 +149,7 @@ while [[ $# -gt 0 ]]; do
     --mm_video)                 mm_video=true;       shift ;;
     --no_video)                 no_video=true;       shift ;;
     --no_licks)                 no_licks=true;       shift ;;
+    --behaviors)   shift; while [[ $# -gt 0 && "$1" != --* && "$1" != *=* ]]; do behaviors+=("$1"); shift; done ;;
     --stim)        use_stim_pos=true; use_stim_contrast=true; shift ;;
     --stim_pos)    use_stim_pos=true; shift ;;
     --stim_contrast) use_stim_contrast=true; shift ;;
@@ -204,6 +206,7 @@ if [[ "$mm_source" == pixels || "$mm_source" == pixelsonly ]]; then
 elif [[ "$arch" == cnn ]]; then
   echo "--arch cnn needs --mm_keypoints pixels (behaviors + frames) or pixelsonly (frames only)." >&2; exit 1
 fi
+[[ ${#behaviors[@]} -gt 0 ]] && ALL_BEHAVIORS=("${behaviors[@]}")   # --behaviors replaces the IBL list; --no_licks still applies
 $no_licks && mapfile -t ALL_BEHAVIORS < <(printf '%s\n' "${ALL_BEHAVIORS[@]}" | grep -vx licks)
 if [[ ${#mm_views[@]} -gt 0 ]]; then   # camera subset: a camera's whisker behavior goes with it (left-whisker = left camera)
   [[ -n "$mm_source" && "$mm_source" != resnet* ]] || { echo "--mm_views needs --mm_keypoints sparse|dense|newkps (or a + join of them)." >&2; exit 1; }
@@ -229,6 +232,9 @@ if [[ -n "$mm_source" ]]; then
     pv=(left right); [[ ${#mm_views[@]} -gt 0 ]] && pv=("${mm_views[@]}")
     for v in "${pv[@]}"; do BV+=("pixels_$v"); done
     [[ ${#mm_feat[@]} -gt 0 ]] && echo "[eval] note: --mm_feat is ignored for --mm_keypoints $mm_source (no keypoint streams)" >&2
+  elif [[ "$mm_source" == none ]]; then
+    # Behaviors only: no keypoints, no video (Allen VBN arms A and B).  Must match training.
+    [[ ${#mm_feat[@]} -gt 0 ]] && echo "[eval] note: --mm_feat is ignored for --mm_keypoints none (no keypoint streams)" >&2
   elif [[ "$mm_source" == resnet ]]; then
     # ResNet-AE video latents instead of keypoints: behaviors + video_latents_{left,right} (video/latents/processed, align_resnet_latents.sh).
     [[ ${#mm_feat[@]} -gt 0 ]] && echo "[eval] note: --mm_feat is ignored for --mm_keypoints resnet (no keypoint streams)" >&2

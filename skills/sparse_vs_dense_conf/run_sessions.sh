@@ -12,6 +12,8 @@
 # Optional env (defaults):
 #   ARCH=tcn|rrr (tcn)   DEVICE=gpu|cpu (gpu; cpu is RRR only)   ARMS="sparse dense"
 #   FEAT="speed pos tongue conf"   SUFFIX=_nolick_conf   NO_LICKS=1
+#   BEHAVIORS="wheel reward licks"   replaces the IBL behavior list (train.sh --behaviors; default: the IBL list). Allen VBN: see skills/allen_vbn
+#   ARMS also accepts  none  (behaviors only)  and  pupil  (behaviors + $PUPIL_BEH, default "pupil-area pupil-xy"); both use --mm_keypoints none
 #   RRR_ARGS="model.rrr.n_comp=<k> model.rrr.l2=<l2> trainer.optimizer.lr=<lr> trainer.scheduler.max_lr=<lr>"  (required for ARCH=rrr)
 #   ROW_EXTRA=""     extra Hydra overrides, handed to train AND eval (e.g. model.tcn.likelihood_gate=true)
 #   TRAIN_TIME / TRAIN_MEM / EVAL_TIME / EVAL_MEM / ES_PATIENCE (8) / OUT (eval job ids)
@@ -57,7 +59,14 @@ submit() {                                   # sbatch, or echo it in a dry run; 
 for eid in $(grep -vE '^\s*(#|$)' "$EIDS_FILE"); do
   for arm in $ARMS; do
     tag=mm_${arm}_${ARCH}_trial${SUFFIX}.${eid}      # EID is separated from the rest by '.'
-    KP="--mm_keypoints $arm --mm_feat $FEAT"
+    BEH=${BEHAVIORS:-}
+    case "$arm" in
+      none)  KP="--mm_keypoints none" ;;
+      pupil) [[ -n "${BEHAVIORS:-}" ]] || { echo "ARMS pupil needs BEHAVIORS (it would replace the whole IBL list)" >&2; exit 1; }
+             KP="--mm_keypoints none"; BEH="$BEH ${PUPIL_BEH:-pupil-area pupil-xy}" ;;
+      *)     KP="--mm_keypoints $arm --mm_feat $FEAT" ;;
+    esac
+    [[ -n "${BEH// }" ]] && KP="$KP --behaviors $BEH"      # the flag takes the list up to the next --flag; same list at train and eval
     T=$(submit --account=$ACCOUNT --mem=$TRAIN_MEM --time=$TRAIN_TIME $TRAIN_SH \
           --arch $ARCH --mode encoding --sessions $eid $KP $BEH_FLAGS \
           trainer.data.row_filter=trial $ROW_EXTRA trainer.early_stop_patience=$ES_PATIENCE --tag $tag $ARCH_ARGS)
