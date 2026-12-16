@@ -84,6 +84,8 @@ conda activate "${CONDA_ENV:-brainwide}"
 # Override per user: sbatch --export=ALL,HOME_DIR=<repo>,BRAINWIDE_DATA=<data root>,CONDA_ENV=<env>
 # (the account is also yzhang39's: pass `sbatch --account=<yours>` to run under another).
 HOME_DIR="${HOME_DIR:-/u/yzhang39/brainwide}"
+# Run the code of THIS repo even when the conda env has an editable install of another checkout (`src.*` would resolve there).
+export PYTHONPATH="$HOME_DIR${PYTHONPATH:+:$PYTHONPATH}"
 
 session_id="4b00df29-3769-43be-bb40-128b1cba6d35"
 sessions=()          # --sessions <eid...> | --sessions all  (multi-session eval)

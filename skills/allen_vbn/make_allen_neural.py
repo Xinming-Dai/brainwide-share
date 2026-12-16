@@ -14,7 +14,7 @@ Written, per split (80 % / 10 % / 10 % of the trials, ``np.random.default_rng(42
         spikes (rows, 60, N) uint8 | wheel (rows, 60, 1) running speed, linear interpolation at the bin centres | licks (rows, 60, 1)
         counts per bin | both scaled (x - min) / (max - min + 1e-8) * 10 on the trial rows, NaN -> 0 first (as IBL) |
         reward (rows,) int64: 1 when a reward was delivered on the trial, else 0 | start, end | is_trial (all 1) | gap_id (all -1) |
-        trial_index | metadata attrs: uuids (unit ids), cluster_regions, cluster_channels (placeholder 0), subject (= session id)
+        trial_index | metadata attrs: uuids (unit ids), cluster_regions, cluster_channels (placeholder 0), subject (= session id), eid (= session id), lab ("allen")
     <out_root>/vocab/{sessions,subjects,regions}.txt   (union with what is there; file-locked)
     <out_root>/neural/mm_allen_report.csv              (one line per session: windows, dropped, neurons, regions)
 Only trial rows exist (no inter-trial windows).  Pupil streams are NOT written (arms A and C do not use them).
@@ -204,6 +204,8 @@ def write(out: dict, eid: str, out_root: Path) -> None:
             g.attrs.create("cluster_regions", np.asarray([str(r) for r in out["regions"]], dtype=object), dtype=h5py.string_dtype())
             g.attrs["cluster_channels"] = np.zeros(len(out["uuids"]), np.int64)
             g.attrs["subject"] = eid
+            g.attrs["eid"] = eid                  # the model keys the per-session heads, stats and calibration by metadata["eid"]
+            g.attrs["lab"] = "allen"
         tmp.replace(p)
     vocab = out_root / "vocab"
     union_vocab(vocab / "regions.txt", sorted(set(map(str, out["regions"]))))

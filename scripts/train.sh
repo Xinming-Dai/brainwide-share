@@ -117,6 +117,8 @@ export LD_LIBRARY_PATH="${CONDA_PREFIX}/lib:${LD_LIBRARY_PATH:-}"
 # Override per user: sbatch --export=ALL,HOME_DIR=<repo>,BRAINWIDE_DATA=<data root>,CONDA_ENV=<env>
 # (or just `export` them before sbatch -- the job inherits the environment).
 HOME_DIR="${HOME_DIR:-/u/yzhang39/brainwide}"
+# Run the code of THIS repo even when the conda env has an editable install of another checkout (`src.*` would resolve there).
+export PYTHONPATH="$HOME_DIR${PYTHONPATH:+:$PYTHONPATH}"
 
 # Stage wandb's local media cache on node-local /tmp (per-node block storage,
 # 1.2T free, no project quota, auto-cleaned on node restart).  Wandb syncs to

@@ -216,7 +216,10 @@ def discover_sessions(data_path: str | Path, split: str = "train") -> list[str]:
 def resolve_session_ids(session_id, data_path: str | Path, split: str = "train") -> list[str]:
     """Normalize ``cfg.session_id`` (a single eid, a list, or the string ``"all"``)
     into a list of eids.  ``"all"`` expands to every session with a processed
-    ``{split}`` h5 under ``data_path`` (the ground truth for what data exists)."""
+    ``{split}`` h5 under ``data_path`` (the ground truth for what data exists).
+    An all-digit eid (Allen VBN, ``session_id=1062755779``) reaches us as an ``int`` from Hydra; IBL eids hold ``-``."""
+    if isinstance(session_id, int):
+        session_id = str(session_id)
     if isinstance(session_id, str):
         if session_id == "all":
             eids = discover_sessions(data_path, split)
