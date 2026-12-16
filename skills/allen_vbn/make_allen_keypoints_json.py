@@ -41,6 +41,8 @@ def read_order(data_root: Path, eid: str) -> dict[str, list[str]]:
     order = {}
     for src in ("mm", "lp"):
         got = {}
+        if src == "lp" and not (data_root / "video" / "lp_keypoints").exists():
+            continue                                    # the sparse subset (arm D) was not aligned: only mm is written
         for view in ("left", "right"):
             p = data_root / "video" / f"{src}_keypoints" / "processed" / view / f"train_{eid}.h5"
             with h5py.File(p, "r") as f:
