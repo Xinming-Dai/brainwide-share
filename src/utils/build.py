@@ -12,6 +12,7 @@ from safetensors.torch import load_file as load_safetensors
 
 from src.config import ModelConfig, RegionTokenizerConfig
 from src.constants import (
+    ALLEN_EYE_FLAG_MODS,
     EPHYS_N_FEATURES,
     LFP_MODS,
     LITPOSE_CONF_MODS,
@@ -639,7 +640,7 @@ def register_calibration_from_train(
 #: Streams that bypass ``input_norm``: ``-gate`` is already z-scored (then multiplied by the raw
 #: likelihood, so a z-score on top would turn c=0 into ``-mean/std`` instead of 0) and ``-conf``
 #: is the raw likelihood in [0, 1], which is deliberately never normalized.
-IDENTITY_NORM_MODS = tuple(LITPOSE_GATE_MODS) + tuple(LITPOSE_CONF_MODS) + tuple(MM_CONF_MODS)
+IDENTITY_NORM_MODS = tuple(LITPOSE_GATE_MODS) + tuple(LITPOSE_CONF_MODS) + tuple(MM_CONF_MODS) + tuple(ALLEN_EYE_FLAG_MODS)
 
 
 def _pin_identity_norm(mean: torch.Tensor, std: torch.Tensor,

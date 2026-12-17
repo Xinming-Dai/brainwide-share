@@ -9,7 +9,10 @@
 #   bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final none  6 200 1062755779 1093638203   # ...or on the sessions you name
 #
 # arm  none  = behaviors only (arm A);  dense = behaviors + all Mighty Mouse keypoints, interpolated, speed pos tongue conf (arm C).
+#      eye   = A + Allen pupil and eye (arm A');  denseeye = A' + all Mighty Mouse keypoints (arm C').  Needs align_allen_pupil.py first.
 # RRR's l2 and n_comp depend on the input width, so each arm gets its own sweep (A is narrow, C is wide).
+# Sweep tags: allen_<arm>_rrr_nc<k>_l2<l>_lr<lr>.  Final tags: mm_none_rrr_trial_interp_conf.<id>, mm_dense_rrr_trial_interp_conf.<id>,
+# mm_eye_rrr_trial_interp_conf_eye.<id>, mm_dense_rrr_trial_interp_conf_eye.<id>  (A, C, A', C').
 #
 # Three runs at once: start three copies of `final` in three terminals with DISJOINT session lists.  A run that is done
 # (eval_done) or running is skipped, but that check is not atomic, so do not give two copies the same session.
@@ -21,6 +24,7 @@
 #   FEAT ("speed pos tongue conf")   STEPS (final 30000, sweep 6000)   LR (3e-4)   WD (final 0.05, sweep 0)   ES_PATIENCE (8)
 #   WANDB_MODE (disabled)   TRAIN_BASH (/opt/homebrew/bin/bash if it exists, else bash; train.sh needs bash >= 4)
 #   EXTRA ("")   extra Hydra overrides for train and eval        DRY=1   print the commands, run nothing
+#   NCOMPS ("3 6 9"), L2S ("75 200 600")   the sweep grid
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -35,21 +39,25 @@ CK=$BRAINWIDE_DATA/checkpoints
 LOGS=${LOGS:-$BRAINWIDE_DATA/local_rrr_logs}
 EIDS_FILE=${EIDS_FILE:-$BRAINWIDE_DATA/eids.txt}
 BEHAVIORS=${BEHAVIORS:-"wheel reward licks"}
+EYE_BEHAVIORS=${EYE_BEHAVIORS:-"wheel reward licks pupil-pos pupil-speed eye-pos eye-speed pupil-flag"}   # arms eye, denseeye (Allen pupil + eye streams)
 FEAT=${FEAT:-"speed pos tongue conf"}
 LR=${LR:-3e-4}
 ES_PATIENCE=${ES_PATIENCE:-8}
 EXTRA=${EXTRA:-}
 if [[ -n "${TRAIN_BASH:-}" ]]; then :; elif [[ -x /opt/homebrew/bin/bash ]]; then TRAIN_BASH=/opt/homebrew/bin/bash; else TRAIN_BASH=bash; fi
 
-usage() { sed -n 2,10p "${BASH_SOURCE[0]}" >&2; exit 1; }
+usage() { sed -n 2,14p "${BASH_SOURCE[0]}" >&2; exit 1; }
 [[ $# -ge 3 ]] || usage
 stage=$1; arm=$2; shift 2
+# TAG_ARM / TAG_SUF build the final tag mm_<TAG_ARM>_rrr_trial<TAG_SUF>.<eid>, the same name run_sessions.sh gives the TCN.
 case "$arm" in
-  none)  FLAGS=(--mm_keypoints none) ;;
-  dense) FLAGS=(--mm_keypoints dense --mm_feat $FEAT) ;;
-  *) echo "arm must be none or dense, got '$arm'" >&2; exit 1 ;;
+  none)     FLAGS=(--mm_keypoints none);                     BEH=$BEHAVIORS;     TAG_ARM=none;  TAG_SUF=_interp_conf ;;
+  dense)    FLAGS=(--mm_keypoints dense --mm_feat $FEAT);    BEH=$BEHAVIORS;     TAG_ARM=dense; TAG_SUF=_interp_conf ;;
+  eye)      FLAGS=(--mm_keypoints none);                     BEH=$EYE_BEHAVIORS; TAG_ARM=eye;   TAG_SUF=_interp_conf_eye ;;
+  denseeye) FLAGS=(--mm_keypoints dense --mm_feat $FEAT);    BEH=$EYE_BEHAVIORS; TAG_ARM=dense; TAG_SUF=_interp_conf_eye ;;
+  *) echo "arm must be none, dense, eye or denseeye, got '$arm'" >&2; exit 1 ;;
 esac
-FLAGS+=(--behaviors $BEHAVIORS)          # the list ends at the next --flag or key=value
+FLAGS+=(--behaviors $BEH)                # the list ends at the next --flag or key=value
 STOP=0; trap 'STOP=1' INT TERM
 
 if [[ "${DRY:-0}" != 1 ]]; then
@@ -87,7 +95,7 @@ eval_cmd() {
 case "$stage" in
   sweep)
     eid=$1; steps=${STEPS:-6000}; wd=${WD:-0}; failed=0
-    for k in 3 6 9; do for l2 in 75 200 600; do
+    for k in ${NCOMPS:-3 6 9}; do for l2 in ${L2S:-75 200 600}; do      # NCOMPS / L2S override the grid
       tag=allen_${arm}_rrr_nc${k}_l2${l2}_lr${LR}            # <set>_rrr_nc<k>_l2<l>_lr<lr>: what collect_rrr_sweep.py reads
       read -ra T <<<"$(train_cmd "$eid" "$tag" $k $l2 "$steps" "$wd" | tr '\n' ' ')"
       if [[ "${DRY:-0}" == 1 ]]; then echo "${T[*]}"; continue; fi
@@ -103,7 +111,7 @@ case "$stage" in
     k=$1; l2=$2; shift 2; steps=${STEPS:-30000}; wd=${WD:-0.05}; hp="$k $l2 $wd"; failed=0
     if [[ $# -gt 0 ]]; then eids=("$@"); else mapfile -t eids < <(grep -vE '^\s*(#|$)' "$EIDS_FILE"); fi
     for eid in "${eids[@]}"; do
-      tag=mm_${arm}_rrr_trial_interp_conf.${eid}             # the tag run_sessions.sh uses for the TCN: one name per (arm, session)
+      tag=mm_${TAG_ARM}_rrr_trial${TAG_SUF}.${eid}            # the tag run_sessions.sh uses for the TCN: one name per (arm, session)
       dir=$CK/$tag
       read -ra T <<<"$(train_cmd "$eid" "$tag" "$k" "$l2" "$steps" "$wd" | tr '\n' ' ')"
       read -ra E <<<"$(eval_cmd "$eid" "$tag" "$k" "$l2" | tr '\n' ' ')"

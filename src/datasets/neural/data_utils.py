@@ -14,7 +14,7 @@ from brainbox.io.one import (
 )
 from brainbox.behavior.dlc import get_speed, likelihood_threshold
 
-from src.constants import DISCRETE_BEHAVIOR, CONTINUOUS_BEHAVIOR, DISCRETE_CODES
+from src.constants import ALLEN_EYE_MODS, DISCRETE_BEHAVIOR, CONTINUOUS_BEHAVIOR, DISCRETE_CODES
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +166,8 @@ def load_behavior_data(
 
     behavior_data: dict[str, np.ndarray] = {}
     for key in behavior_keys:
+        if key in ALLEN_EYE_MODS:
+            continue                       # Allen VBN only (skills/sparse_vs_dense_conf/align_allen_pupil.py), not an IBL stream
         if key in trials_df.columns:
             behavior_data[key] = trials_df[key].to_numpy()
         elif key == "block":

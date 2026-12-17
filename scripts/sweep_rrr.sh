@@ -112,6 +112,7 @@ set_flag() {
     mmdensespeed)  echo "--mm_keypoints dense --mm_feat speed tongue" ;;    # speed-only (no positions), mm: 56 inputs
     mmdenseresnet) echo "--mm_keypoints dense --mm_video" ;;                # dense keypoints + ResNet-AE latents in one model: 244 inputs
     mmdenseconf)   echo "--mm_keypoints dense --mm_feat speed pos tongue conf" ;;    # + raw likelihood (-conf): 188 inputs; for the interpolated keypoints (E) run with BRAINWIDE_DATA=<..._clean root> and TAG_PREFIX=interp_
+    mmnone)        echo "--mm_keypoints none" ;;                  # behaviors only, no keypoints (Allen VBN arm A: pass the list with EXTRA="--behaviors wheel reward licks ...")
     mmsparseconf)  echo "--mm_keypoints sparse --mm_feat speed pos tongue conf" ;;   # same for IBL lp: 60 inputs
     mmresnet75)    echo "--mm_keypoints resnet75" ;;                        # 75-latent ResNet AE, raw videos: 10 behaviors + 2 x 75 = 160 inputs
     mmresnetpre75) echo "--mm_keypoints resnetpre75" ;;                     # 75-latent ResNet AE, preprocessed videos: 160 inputs

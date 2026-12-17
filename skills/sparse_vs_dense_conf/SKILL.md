@@ -158,7 +158,7 @@ Prints mean test BPS (mean over regions) per session and arm, the mean over sess
 
 # Allen VBN: the same study on Visual Behavior Neuropixels
 
-**Status (2026-12-17).** Data built for all 10 sessions (96 files; `MANIFEST.sha256` has the checksums). 300-step smoke test passed on a Mac (RRR train + eval: 226 inputs, 734 neurons on `1062755779`). RRR sweep recorded below, winners used without extending the grid. RRR final runs (10 sessions x 2 arms) are queued on the Mac; **no final result yet**, so there is no summary table. TCN not run.
+**Status (2026-12-17).** NEW: arms A′ and C′ (Allen pupil + eye) are coded and their data is written; see "Arms A′ and C′" below. Data built for all 10 sessions (96 files; `MANIFEST.sha256` has the checksums). 300-step smoke test passed on a Mac (RRR train + eval: 226 inputs, 734 neurons on `1062755779`). RRR sweep recorded below, winners used without extending the grid. RRR final runs (10 sessions x 2 arms) are queued on the Mac; **no final result yet**, so there is no summary table. TCN not run.
 
 **Question.** Does a dense Mighty Mouse keypoint set predict spiking better than behaviors alone, on a second dataset and task? Models: TCN (`--arch tcn`) and RRR (`--arch rrr`), encoding only, one model per session, trial rows, no video latents, no stimulus stream, same recipe as the IBL main arm (`--mm_feat speed pos tongue conf` on INTERPOLATED keypoints, likelihood threshold 0.7).
 
@@ -175,7 +175,7 @@ Prints mean test BPS (mean over regions) per session and arm, the mean over sess
 | A | `none` | `mmnone` | `--mm_keypoints none --behaviors wheel reward licks` | running speed (`wheel`), `reward`, `licks` |
 | C | `dense` | `mmdenseconf` | `--mm_keypoints dense --mm_feat speed pos tongue conf --behaviors wheel reward licks` | A + all Mighty Mouse keypoints (226 inputs on `1062755779`) |
 
-C minus A = the gain from Mighty Mouse keypoints. Dropped from the IBL list: `block` (constant in a session), whiskers (none in Allen), `choice` (almost `reward`). `licks` stay (a lick sensor, not the tongue keypoints), so Allen runs use `NO_LICKS=0`. Not run, code kept: arm B = A + Allen pupil (`pupil-area`, `pupil-xy`, `ARMS=pupil`), arm D = an IBL-like keypoint subset (`--mm_keypoints sparse`, needs `align_allen_keypoints.py --source lp`; layout in `allen_layout.SPARSE_ORDER`).
+C minus A = the gain from Mighty Mouse keypoints. **A′ and C′ (added 2026-12-17) are in their own section below**: A′ = A + Allen pupil and eye, C′ = A′ + all Mighty Mouse keypoints; C′ minus A′ is the gain from Mighty Mouse keypoints over everything Allen itself provides. Dropped from the IBL list: `block` (constant in a session), whiskers (none in Allen), `choice` (almost `reward`). `licks` stay (a lick sensor, not the tongue keypoints), so Allen runs use `NO_LICKS=0`. Not run, code kept: arm D = an IBL-like keypoint subset (`--mm_keypoints sparse`, needs `align_allen_keypoints.py --source lp`; layout in `allen_layout.SPARSE_ORDER`).
 
 ## Cameras and keypoints
 Slots: `left` = body camera (corpus crop; sees the mouse's LEFT side), `right` = face camera (full frames, front view). Checked on all 10 sessions (median likelihood per keypoint, `draw0`):
@@ -250,6 +250,57 @@ bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final dense <n_comp> <l2> [<
 ```
 Tags: `mm_<arm>_rrr_trial_interp_conf.<id>`. `final` uses weight decay 0.05, up to 30,000 steps, early stop patience 8; a run needs `best/` (steps above `validate_every`). Run three copies with disjoint session lists to use three cores. Not run on the cluster for Allen yet (`ARCH=rrr DEVICE=cpu RRR_ARGS="model.rrr.n_comp=<k> model.rrr.l2=<l2> ..." run_sessions.sh` is the cluster route).
 
+## Arms A′ and C′: Allen pupil and eye (coded 2026-12-17; no model run yet)
+**Decision (Mia, 2026-12-17).** Two more arms. **A′** = A + Allen's own pupil and eye tracking. **C′** = A′ + all Mighty Mouse keypoints (same `--mm_keypoints dense --mm_feat speed pos tongue conf`, interpolated). Keep BOTH eye sources: on the eye video, Allen's eye-camera pupil ellipse sits on the pupil, while MM's face-camera `pupil_center` (eye about 10 px wide) jitters 1 to 2 px and mostly follows head motion (session `1062755779`: Allen pupil x vs MM pupil x r = 0.05; Allen eye height vs MM eyelid opening r = 0.73).
+
+| arm | `ARMS` name | local RRR arm | inputs |
+|---|---|---|---|
+| A′ | `eye` | `eye` | wheel, reward, licks + `pupil-pos pupil-speed eye-pos eye-speed pupil-flag` (17 input columns) |
+| C′ | `dense` with `SUFFIX=_interp_conf_eye` | `denseeye` | A′ + all Mighty Mouse keypoints |
+
+**Streams** (60 Hz, NWB `/acquisition/EyeTracking`, same clock as the spikes, written INTO the neural h5 in raw units; `input_norm` z-scores them with train statistics):
+- `pupil-pos` (3): centre x, centre y, log area. `pupil-speed` (2): centre speed (px/s), |d log area / dt|.
+- `eye-pos` (4): eye-ellipse centre x, y, width, height. `eye-speed` (3): centre speed, |d width/dt|, |d height/dt|.
+- `pupil-flag` (1): 1 on an interpolated frame. It bypasses `input_norm` (like `-conf`).
+- A frame is bad if Allen's `likely_blink` is true or any used field is NaN (0.3 % to 5.7 % of frames per session). Bad frames are interpolated linearly in time; speeds are computed from the interpolated traces at frame rate, before binning; bins take the nearest frame to the bin centre. `area_raw` is never used (about 7x too large on flagged frames).
+- **Caveat.** Most bad frames sit in gaps longer than 0.25 s (session `1048189115`: 5.34 % of the 5.65 % interpolated), so much of the filled path is invented. `pupil-flag` marks it. The flag means "tracker lost the pupil", not always a closed eyelid (one episode inspected: eye open, pupil small). Frame-rate speeds of the eye ellipse are noisy (median 29 px/s).
+
+**Data (done on Delta; copied to the Mac).** The 30 neural h5 files (`{train,val,test}_<id>.h5` x 10 sessions) now hold the 5 extra datasets. To redo one session: `python -I skills/sparse_vs_dense_conf/align_allen_pupil.py --eid <id> --allen_root /projects/beez/laharon/allen_vbn --data_root $RAW [--overwrite]` (it ADDS datasets to the neural h5; self test: `--self_test`). The Mac does not need `/projects/beez/laharon/allen_vbn`: it only needs the updated neural h5.
+
+**Smoke test first (CPU, a few minutes).** Check that both arms train and evaluate:
+```bash
+export BRAINWIDE_DATA=<local allen_vbn_brainwide_clean>
+DRY=1 bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final eye 9 200 1062755779            # read the commands
+STEPS=300 bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final denseeye 3 200 1062755779   # 300 steps; startup lists 'pupil-pos ... pupil-flag'; then delete mm_dense_rrr_trial_interp_conf_eye.1062755779
+```
+
+**TCN (Delta, GPU).** Same `run_sessions.sh`; the arm names are `eye` (A′) and `dense` (C′); the suffix keeps the old A and C tags untouched:
+```bash
+export HOME_DIR=$PWD EIDS_FILE=<ids> ACCOUNT=<gpu account> BRAINWIDE_DATA=$CLEAN
+export BEHAVIORS="wheel reward licks pupil-pos pupil-speed eye-pos eye-speed pupil-flag" NO_LICKS=0 SUFFIX=_interp_conf_eye ARMS="eye dense"
+ARCH=tcn SUBMIT=1 bash skills/sparse_vs_dense_conf/run_sessions.sh        # drop SUBMIT=1 for a dry run
+```
+Tags: `mm_eye_tcn_trial_interp_conf_eye.<id>` (A′), `mm_dense_tcn_trial_interp_conf_eye.<id>` (C′). Eval needs the SAME `BEHAVIORS`.
+
+**RRR (the Mac).** The old winners (A: `n_comp 9, l2 75`; C: `n_comp 9, l2 600`) do NOT apply: the inputs changed. Tune each new arm on ONE session first. The sweep grid is now overridable (`NCOMPS`, `L2S`); the old grid hit its edge, so widen `l2`:
+```bash
+export BRAINWIDE_DATA=<local allen_vbn_brainwide_clean>
+L2S="20 75 200 600 1500" bash skills/sparse_vs_dense_conf/local_rrr_allen.sh sweep eye      1062755779    # A', 15 cells, 6000 steps each
+L2S="20 75 200 600 1500" bash skills/sparse_vs_dense_conf/local_rrr_allen.sh sweep denseeye 1062755779    # C', 15 cells (slower: about 0.28 s/step on 8 cores)
+python scripts/analysis/collect_rrr_sweep.py --ckpt_root $BRAINWIDE_DATA/checkpoints                      # pick n_comp, l2 on VALIDATION BPS, one winner per arm
+bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final eye      <n_comp> <l2>                          # all sessions in $EIDS_FILE
+bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final denseeye <n_comp> <l2>
+```
+Sweep tags `allen_eye_rrr_nc<k>_l2<l>_lr3e-4` and `allen_denseeye_rrr_...`. Final tags `mm_eye_rrr_trial_interp_conf_eye.<id>` and `mm_dense_rrr_trial_interp_conf_eye.<id>`. If a winner is again on the grid edge, say so in the table and extend (same rule as above). The A and C finals that are already running keep their own tags and are not affected.
+
+**Summary table with all four arms:**
+```bash
+python -I skills/sparse_vs_dense_conf/summarize.py --ckpt_root $CLEAN/checkpoints --eids_file $EIDS_FILE \
+  --arm "TCN A behaviors=mm_none_tcn_trial_interp_conf" --arm "TCN A' +Allen eye=mm_eye_tcn_trial_interp_conf_eye" \
+  --arm "TCN C dense=mm_dense_tcn_trial_interp_conf" --arm "TCN C' dense+Allen eye=mm_dense_tcn_trial_interp_conf_eye"
+```
+(repeat with `rrr` in place of `tcn`; the RRR eye arm is `mm_eye_rrr_trial_interp_conf_eye`).
+
 ## Summary
 ```bash
 python -I skills/sparse_vs_dense_conf/summarize.py --ckpt_root $CLEAN/checkpoints --eids_file $EIDS_FILE \
@@ -260,5 +311,6 @@ python -I skills/sparse_vs_dense_conf/summarize.py --ckpt_root $CLEAN/checkpoint
 ## Rules that must hold for Allen
 - Every input flag at train is repeated at eval (`--mm_keypoints`, `--mm_feat`, `--behaviors`, `--no_licks`, `--arch`), with the same `BRAINWIDE_DATA` and the same `BRAINWIDE_MM_KEYPOINTS_JSON`. A mismatch loads with `strict=False` and scores garbage.
 - Compare arms only on the same sessions, trial rows and step budget. One run per session and arm: run-to-run variation is not measured.
+- For A′ and C′, `BEHAVIORS` (with the 5 eye streams) is repeated at eval like every other flag.
 - No stimulus stream: visual areas are partly unexplained. A second pass can add a flash on / off stream to ALL arms.
-- `--behaviors <list>` and `--mm_keypoints none` in `scripts/train.sh` / `scripts/inference/eval.sh`, the `BRAINWIDE_MM_KEYPOINTS_JSON` override and the pupil streams (`pupil-area` 1, `pupil-xy` 2) in `src/constants.py` are what make this possible; without the new flags and variable every command resolves as for IBL.
+- `--behaviors <list>` and `--mm_keypoints none` in `scripts/train.sh` / `scripts/inference/eval.sh`, the `BRAINWIDE_MM_KEYPOINTS_JSON` override and the Allen eye streams (`ALLEN_EYE_DIMS` in `src/constants.py`) are what make this possible; without the new flags and variable every command resolves as for IBL.

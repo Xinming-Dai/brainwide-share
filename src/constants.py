@@ -13,6 +13,11 @@ VIDEO_LATENT_DIM = int(os.environ.get("BRAINWIDE_LATENT_DIM") or 50)
 
 PAD_VALUE = -100
 
+# Allen VBN eye-tracking streams -> input width.  Read from the neural h5 as continuous behaviors.
+ALLEN_EYE_DIMS = {"pupil-pos": 3, "pupil-speed": 2, "eye-pos": 4, "eye-speed": 3, "pupil-flag": 1}
+ALLEN_EYE_MODS = list(ALLEN_EYE_DIMS)
+ALLEN_EYE_FLAG_MODS = ["pupil-flag"]       # a 0/1 flag: bypasses input_norm (z-scoring it would turn 0 into -mean/std)
+
 # Per-modality metadata.  ``dim`` is the input feature width read by BehaviorEmbedder
 # / the one-hot encoders; the target ``spikes`` is never embedded, so it carries no
 # ``dim``.  Membership (``mod in MODALITY_INFO``) gates which streams are loaded.
@@ -31,9 +36,11 @@ MODALITY_INFO = {
     "right-nose": {"dim": 1},
     "body_motion_energy": {"dim": 1},
     "tail_speed": {"dim": 1},
-    # Allen VBN eye tracking (skills/sparse_vs_dense_conf): pupil area (1) and pupil centre x, y (2); blinks interpolated upstream.
-    "pupil-area": {"dim": 1},
-    "pupil-xy": {"dim": 2},
+    # Allen VBN eye tracking (skills/sparse_vs_dense_conf/align_allen_pupil.py), written into the neural h5 like wheel / licks.
+    # Tracker failures (Allen's likely_blink + NaN) are interpolated at 60 Hz; ``pupil-flag`` = 1 on the filled frames.
+    #   pupil-pos   = centre x, centre y, log area              pupil-speed = centre speed (px/s), |d log area / dt|
+    #   eye-pos     = eye-ellipse centre x, y, width, height    eye-speed   = centre speed, |d width/dt|, |d height/dt|
+    **{m: {"dim": d} for m, d in ALLEN_EYE_DIMS.items()},
     # Per-camera video latents — each view contributes its own per-timestep token.
     "video_latents_left":  {"dim": VIDEO_LATENT_DIM},
     "video_latents_right": {"dim": VIDEO_LATENT_DIM},
@@ -463,6 +470,5 @@ CONTINUOUS_BEHAVIOR = [
     "right-nose",
     "body_motion_energy",
     "tail_speed",
-    "pupil-area",
-    "pupil-xy",
+    *ALLEN_EYE_MODS,
 ]
