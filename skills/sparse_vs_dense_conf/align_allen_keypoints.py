@@ -33,7 +33,6 @@ import pyarrow.parquet as pq
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))                                     # allen_layout
-sys.path.insert(0, str(HERE.parent / "sparse_vs_dense_conf"))     # align_keypoints_interp (the IBL aligner we reuse)
 import align_keypoints_interp as aki  # noqa: E402
 from allen_layout import SPARSE_ORDER, VIEW_CAMERA, VIEW_TIMES  # noqa: E402
 

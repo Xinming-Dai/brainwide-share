@@ -8,7 +8,7 @@ Sources.  ``mm`` = ALL kept Mighty Mouse keypoints (arm C, ``--mm_keypoints dens
 same Mighty Mouse predictions (arm D, ``--mm_keypoints sparse``).  The name ``lp`` is only the loader's slot for "sparse":
 no Lightning Pose data is used for Allen.
 
-Side rule, checked on 10 sessions (median likelihood, skills/mighty_mouse_data_preparation/train/allen_vbn/SKILL.md):
+Side rule, checked on 10 sessions (median likelihood, skills/sparse_vs_dense_conf/SKILL.md, Allen VBN section):
   * body camera sees the mouse's LEFT side: every ``_left`` keypoint is ~1.0, every ``_right`` one is ~0.0 (digits d2/d3 leak).
     Same rule as the IBL left camera (``constants.mm_side_ok``): keep ``*_left``, drop ``*_right``, keep unsided points.
   * face camera sees both sides: keep both sides, except ``upperlip_*`` (0.00 on both sides) and ``ear_*_right`` (0.00).

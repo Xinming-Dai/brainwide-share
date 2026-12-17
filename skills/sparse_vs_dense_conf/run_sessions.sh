@@ -12,7 +12,7 @@
 # Optional env (defaults):
 #   ARCH=tcn|rrr (tcn)   DEVICE=gpu|cpu (gpu; cpu is RRR only)   ARMS="sparse dense"
 #   FEAT="speed pos tongue conf"   SUFFIX=_nolick_conf   NO_LICKS=1
-#   BEHAVIORS="wheel reward licks"   replaces the IBL behavior list (train.sh --behaviors; default: the IBL list). Allen VBN: see skills/allen_vbn
+#   BEHAVIORS="wheel reward licks"   replaces the IBL behavior list (train.sh --behaviors; default: the IBL list). Allen VBN: see skills/sparse_vs_dense_conf
 #   ARMS also accepts  none  and  pupil  = NO keypoints (--mm_keypoints none): only the tag differs, the inputs are exactly BEHAVIORS.
 #   Allen VBN: BEHAVIORS="wheel reward licks pupil-area pupil-xy" ARMS="pupil dense"  (B = behaviors + pupil, C = B + Mighty Mouse keypoints)
 #   RRR_ARGS="model.rrr.n_comp=<k> model.rrr.l2=<l2> trainer.optimizer.lr=<lr> trainer.scheduler.max_lr=<lr>"  (required for ARCH=rrr)

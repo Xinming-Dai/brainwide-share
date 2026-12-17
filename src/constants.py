@@ -31,7 +31,7 @@ MODALITY_INFO = {
     "right-nose": {"dim": 1},
     "body_motion_energy": {"dim": 1},
     "tail_speed": {"dim": 1},
-    # Allen VBN eye tracking (skills/allen_vbn): pupil area (1) and pupil centre x, y (2); blinks interpolated upstream.
+    # Allen VBN eye tracking (skills/sparse_vs_dense_conf): pupil area (1) and pupil centre x, y (2); blinks interpolated upstream.
     "pupil-area": {"dim": 1},
     "pupil-xy": {"dim": 2},
     # Per-camera video latents — each view contributes its own per-timestep token.
@@ -276,7 +276,7 @@ MM_LP_DROP = ("paw_l", "tube_top", "tube_bottom")      # lp: the far-side paw an
 MM_TONGUE_PREFIX = "tongue"                            # keypoints starting with this feed ONLY the -tongue flag
 MM_TONGUE_THRESHOLD = LITPOSE_LIKELIHOOD_THRESHOLD     # 0.7, the pose2visual visibility threshold
 MM_FEATURES = {"speed": "speeds", "pos": "positions", "conf": "likelihood", "tongue": "likelihood"}   # feature -> h5 dataset
-# BRAINWIDE_MM_KEYPOINTS_JSON points at another layout file (Allen VBN: skills/allen_vbn/make_allen_keypoints_json.py), so a
+# BRAINWIDE_MM_KEYPOINTS_JSON points at another layout file (Allen VBN: skills/sparse_vs_dense_conf/make_allen_keypoints_json.py), so a
 # second dataset never overwrites the IBL one.  Train and eval must see the same file.
 MM_KEYPOINTS_JSON = Path(os.environ.get("BRAINWIDE_MM_KEYPOINTS_JSON")
                          or Path(__file__).parent / "datasets" / "video" / "mm_keypoints.json")
