@@ -277,10 +277,18 @@ STEPS=300 bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final denseeye 3 2
 **TCN (Delta, GPU).** Same `run_sessions.sh`; the arm names are `eye` (A′) and `dense` (C′); the suffix keeps the old A and C tags untouched:
 ```bash
 export HOME_DIR=$PWD EIDS_FILE=<ids> ACCOUNT=<gpu account> BRAINWIDE_DATA=$CLEAN
+export BRAINWIDE_MM_KEYPOINTS_JSON=$CLEAN/mm_keypoints.allen.json        # MUST be set (see the pitfalls below)
+export SBATCH_PARTITION=gpuA40x4,gpuA100x4                                # not the 8-GPU nodes: gpuc02/03/06 gave CUDA error 802
 export BEHAVIORS="wheel reward licks pupil-pos pupil-speed eye-pos eye-speed pupil-flag" NO_LICKS=0 SUFFIX=_interp_conf_eye ARMS="eye dense"
 ARCH=tcn SUBMIT=1 bash skills/sparse_vs_dense_conf/run_sessions.sh        # drop SUBMIT=1 for a dry run
 ```
-Tags: `mm_eye_tcn_trial_interp_conf_eye.<id>` (A′), `mm_dense_tcn_trial_interp_conf_eye.<id>` (C′). Eval needs the SAME `BEHAVIORS`.
+Tags: `mm_eye_tcn_trial_interp_conf_eye.<id>` (A′), `mm_dense_tcn_trial_interp_conf_eye.<id>` (C′). Eval needs the SAME `BEHAVIORS`, `NO_LICKS=0` and `BRAINWIDE_MM_KEYPOINTS_JSON`.
+
+**Pitfalls found on 2026-12-18 (the first A′/C′ TCN batch had to be thrown away).** Check these before you submit:
+1. `NO_LICKS=0` is not the default of `run_sessions.sh` (it is 1). Without it `--no_licks` removes `licks` from train AND eval, and A′/C′ no longer match A/C. Check `data_streams` in `<ckpt>/best/run_config.json`: it must contain `licks`.
+2. Without `BRAINWIDE_MM_KEYPOINTS_JSON` the loader uses the IBL layout `src/datasets/video/mm_keypoints.json`, not the Allen one. C′ then had 178 Mighty Mouse columns instead of 222, and 3 to 10 of them were constant in train (std 1e-8, the floor). `input_norm` divides by that std, so the first training loss was 1e9 to 1e10 and 4 of 10 sessions ended with BPS below 0 (one at -171,964). A good run starts at a loss near 1.3. A check that works for any run: `_insd_<id>` in `model.safetensors` must have no value below 1e-2 (the `conf` columns are pinned to 1).
+3. When a train job fails and leaves a partial `checkpoints/<tag>/`, the next run writes to `<tag>_<timestamp>/` and eval cannot find `<tag>/best`. Move the partial folder away before you resubmit.
+4. `eval.sh` needs `HOME_DIR` (the repo folder). `run_sessions.sh` exports it; a hand-written loop must do it too, or the job falls back to another user's path.
 
 **RRR (the Mac).** The old winners (A: `n_comp 9, l2 75`; C: `n_comp 9, l2 600`) do NOT apply: the inputs changed. Tune each new arm on ONE session first. The sweep grid is now overridable (`NCOMPS`, `L2S`); the old grid hit its edge, so widen `l2`:
 ```bash
