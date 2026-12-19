@@ -250,7 +250,28 @@ bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final dense <n_comp> <l2> [<
 ```
 Tags: `mm_<arm>_rrr_trial_interp_conf.<id>`. `final` uses weight decay 0.05, up to 30,000 steps, early stop patience 8; a run needs `best/` (steps above `validate_every`). Run three copies with disjoint session lists to use three cores. Not run on the cluster for Allen yet (`ARCH=rrr DEVICE=cpu RRR_ARGS="model.rrr.n_comp=<k> model.rrr.l2=<l2> ..." run_sessions.sh` is the cluster route).
 
-## Arms A′ and C′: Allen pupil and eye (coded 2026-12-17; no model run yet)
+### RRR result, arms A and C (10 sessions, 2026-12-17, run on a Mac, one run per session and arm)
+Test BPS (mean over regions inside a session). A = `n_comp 9, l2 75`; C = `n_comp 9, l2 600` (the recorded-sweep winners, used as they are: both sat on the grid edge and the grid was not extended). Weight decay 0.05, up to 30,000 steps, early stop patience 8, trial rows, `group` regions.
+
+| session | A behaviors | C dense | C - A |
+|---|---|---|---|
+| 1048189115 | 0.1874 | 0.2424 | +0.0550 |
+| 1062755779 | 0.2572 | 0.3707 | +0.1135 |
+| 1071300149 | 0.1830 | 0.2373 | +0.0543 |
+| 1087720624 | 0.0832 | 0.1665 | +0.0833 |
+| 1093638203 | 0.2011 | 0.2790 | +0.0779 |
+| 1093864136 | 0.1718 | 0.2409 | +0.0691 |
+| 1095138995 | 0.2097 | 0.2904 | +0.0807 |
+| 1112302803 | 0.1908 | 0.2692 | +0.0784 |
+| 1116941914 | 0.1729 | 0.2669 | +0.0940 |
+| 1118512505 | 0.1244 | 0.2235 | +0.0991 |
+| **mean** | **0.1782** | **0.2587** | **+0.0805** |
+
+- **Dense keypoints beat behaviors alone in 10 of 10 sessions** (exact two-sided Wilcoxon signed-rank p = 0.002). The gain, +0.081 BPS, is larger than the IBL dense-vs-sparse gap (+0.023 RRR), but the comparison is different: here the baseline has no keypoints at all.
+- Steps: dense runs stopped just after step 10,000 (`last/` is saved every 10,000 steps, so 10,000 is a lower bound); behaviors-only runs ran 19,000 to 30,000. No run is near the 6,000-step invalid limit.
+- Caveats: one run per session and arm, tuned on ONE session (`1062755779`) and reused for the other nine; C has far more inputs than A (226 vs a few), and RRR's `l2` was tuned per arm. TCN not run yet. The summary table is `local_rrr_logs/summary.txt`.
+
+## Arms A′ and C′: Allen pupil and eye (coded 2026-12-17; RRR run on 10 sessions 2026-12-18, results below; TCN not run)
 **Decision (Mia, 2026-12-17).** Two more arms. **A′** = A + Allen's own pupil and eye tracking. **C′** = A′ + all Mighty Mouse keypoints (same `--mm_keypoints dense --mm_feat speed pos tongue conf`, interpolated). Keep BOTH eye sources: on the eye video, Allen's eye-camera pupil ellipse sits on the pupil, while MM's face-camera `pupil_center` (eye about 10 px wide) jitters 1 to 2 px and mostly follows head motion (session `1062755779`: Allen pupil x vs MM pupil x r = 0.05; Allen eye height vs MM eyelid opening r = 0.73).
 
 | arm | `ARMS` name | local RRR arm | inputs |
@@ -271,7 +292,7 @@ Tags: `mm_<arm>_rrr_trial_interp_conf.<id>`. `final` uses weight decay 0.05, up 
 ```bash
 export BRAINWIDE_DATA=<local allen_vbn_brainwide_clean>
 DRY=1 bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final eye 9 200 1062755779            # read the commands
-STEPS=300 bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final denseeye 3 200 1062755779   # 300 steps; startup lists 'pupil-pos ... pupil-flag'; then delete mm_dense_rrr_trial_interp_conf_eye.1062755779
+STEPS=300 EXTRA="trainer.validate_every=100" bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final denseeye 3 200 1062755779   # 300 steps; WITHOUT the EXTRA no validation runs (validate_every is 1000), no best/ is written and the run is reported FAILED; the GLM-baseline log line shows F=239 (226 + 13 eye columns); startup lists 'pupil-pos ... pupil-flag'; then delete mm_dense_rrr_trial_interp_conf_eye.1062755779
 ```
 
 **TCN (Delta, GPU).** Same `run_sessions.sh`; the arm names are `eye` (A′) and `dense` (C′); the suffix keeps the old A and C tags untouched:
@@ -300,6 +321,32 @@ bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final eye      <n_comp> <l2>
 bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final denseeye <n_comp> <l2>
 ```
 Sweep tags `allen_eye_rrr_nc<k>_l2<l>_lr3e-4` and `allen_denseeye_rrr_...`. Final tags `mm_eye_rrr_trial_interp_conf_eye.<id>` and `mm_dense_rrr_trial_interp_conf_eye.<id>`. If a winner is again on the grid edge, say so in the table and extend (same rule as above). The A and C finals that are already running keep their own tags and are not affected.
+
+### RRR result, all four arms (10 sessions, 2026-12-18, run on a Mac, one run per session and arm)
+Test BPS (mean over regions inside a session). Hyperparameters: A `n_comp 9, l2 75`; C `n_comp 9, l2 600` (recorded Delta sweep, grid not extended); **A′ `n_comp 3, l2 20`; C′ `n_comp 9, l2 600`** (swept on `1062755779` on the Mac, grid `n_comp 3 6 9` x `l2 20 75 200 600 1500`, 6000 steps per cell, then extended once: A′ `(1,20)` 0.3166 and `(3,6)` 0.3414 both below the winner 0.3447, C′ `(12,600)` below 0.3673, so both winners are interior). Weight decay 0.05, up to 30,000 steps, early stop patience 8, trial rows, `group` regions.
+
+| session | A behaviors | A′ + Allen eye | C dense | C′ dense + Allen eye |
+|---|---|---|---|---|
+| 1048189115 | 0.1874 | 0.2284 | 0.2424 | 0.2482 |
+| 1062755779 | 0.2572 | 0.3535 | 0.3707 | 0.3837 |
+| 1071300149 | 0.1830 | 0.1769 | 0.2373 | 0.2407 |
+| 1087720624 | 0.0832 | 0.1352 | 0.1665 | 0.1749 |
+| 1093638203 | 0.2011 | 0.2427 | 0.2790 | 0.2872 |
+| 1093864136 | 0.1718 | 0.1806 | 0.2409 | 0.2456 |
+| 1095138995 | 0.2097 | 0.2699 | 0.2904 | 0.2977 |
+| 1112302803 | 0.1908 | 0.2651 | 0.2692 | 0.2779 |
+| 1116941914 | 0.1729 | 0.2440 | 0.2669 | 0.2735 |
+| 1118512505 | 0.1244 | 0.2122 | 0.2235 | 0.2270 |
+| **mean** | **0.1782** | **0.2308** | **0.2587** | **0.2656** |
+
+Paired differences (exact two-sided Wilcoxon signed-rank, n = 10):
+- **A′ - A = +0.053** (higher in 9 of 10 sessions, p = 0.004): Allen's own pupil and eye tracking helps, but less than the keypoints do (**C - A = +0.081**, 10 of 10, p = 0.002).
+- **C′ - A′ = +0.035** (10 of 10, p = 0.002): the Mighty Mouse keypoints still add a clear gain on top of everything Allen provides.
+- **C′ - C = +0.007** (10 of 10, p = 0.002): the Allen eye data adds a small but consistent gain on top of the keypoints.
+- C′ - A = +0.088 (10 of 10): everything vs behaviors alone.
+- **The sweep session overstates A′.** On the sweep session (`1062755779`, validation) A′ scored 0.345, almost as high as C (0.353); on test across 10 sessions A′ is 0.028 below C. Do not read the one-session sweep as the effect size.
+- Steps: runs stopped at 10,000 to 30,000 steps (`last/` is saved every 10,000 steps, so the C and C′ value of 10,000 is a lower bound); none is near the 6,000-step invalid limit.
+- Caveats: one run per session and arm; each arm tuned on ONE session and reused for the other nine; A′ and C′ widen A and C by 13 input columns (the five eye streams). The 3 p-values are not corrected for multiple comparisons (the smallest possible exact p for n = 10 is 0.002). Summary table: `local_rrr_logs/summary_4arms.txt`.
 
 **Summary table with all four arms:**
 ```bash
