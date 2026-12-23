@@ -157,7 +157,7 @@ use_legacy=false     # --legacy_behaviors: feed IBL left/right-paw + left/right-
 mm_source=""         # --mm_keypoints sparse|dense|resnet|resnetpre (resnetpre = resnet fed from the preprocessed-video latents, video/latents_preprocessed): Mighty Mouse paper keypoints (sparse=IBL Lightning Pose lp, dense=mm) replace the pose2visual/IBL paw+nose set and imply no video; resnet = NO keypoints, behaviors + the ResNet-AE video_latents_{left,right}
 mm_feat=()           # --mm_feat speed|pos|conf|tongue ...: which keypoint features to feed (default: speed pos tongue; tongue = one visible/invisible flag per camera)
 mm_video=false       # --mm_video: with --mm_keypoints sparse|dense, ALSO feed the ResNet-AE video_latents_{left,right} (keypoints + video in one model; must match at eval)
-mm_views=()          # --mm_views left [right]: keep only these cameras: the keypoint streams AND the <view>-whisker behavior of the dropped camera (default: both; must match at eval)
+mm_views=()          # --mm_views left [right ...]: keep only these cameras (any slot name of the layout json): the keypoint streams AND the <view>-whisker behavior of the dropped camera (default: both; must match at eval)
 no_video=false       # --no_video: drop the video_latents_{left,right} streams from the behavior/video set (keypoint/behavior-only ablation)
 no_licks=false       # --no_licks: drop ONE's `licks` behavior (derived from Lightning Pose tongue labels, so it duplicates the keypoints; must match at eval)
 use_lfp=false        # --lfp: add the per-probe LFP voltage streams (any mode)
@@ -234,7 +234,6 @@ fi
 $no_licks && mapfile -t ALL_BEHAVIORS < <(printf '%s\n' "${ALL_BEHAVIORS[@]}" | grep -vx licks)
 if [[ ${#mm_views[@]} -gt 0 ]]; then   # camera subset: a camera's whisker behavior goes with it (left-whisker = left camera)
   [[ -n "$mm_source" && "$mm_source" != resnet* ]] || { echo "--mm_views needs --mm_keypoints sparse|dense|newkps (or a + join of them)." >&2; exit 1; }
-  for v in "${mm_views[@]}"; do [[ "$v" == left || "$v" == right ]] || { echo "--mm_views takes left and/or right (got $v)." >&2; exit 1; }; done
   for v in left right; do
     [[ " ${mm_views[*]} " == *" $v "* ]] || { mapfile -t ALL_BEHAVIORS < <(printf '%s\n' "${ALL_BEHAVIORS[@]}" | grep -vx "$v-whisker"); echo "[train] --mm_views ${mm_views[*]}: dropping $v-whisker and every $v-camera keypoint stream" >&2; }
   done

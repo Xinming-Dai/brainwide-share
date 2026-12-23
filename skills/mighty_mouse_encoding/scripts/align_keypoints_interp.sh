@@ -13,7 +13,7 @@
 #
 #   export HOME_DIR=$PWD RAW=<raw data root> MM_ROOT=<dir with {left,right}Camera.poses_{mm,lp}/ and timestamps/>
 #   N=$(grep -cvE '^\s*(#|$)' $EIDS_FILE)
-#   sbatch --account=<cpu account> --partition=<cpu partition> --array=0-$((N-1))%5 skills/sparse_vs_dense_conf/align_keypoints_interp.sh $EIDS_FILE
+#   sbatch --account=<cpu account> --partition=<cpu partition> --array=0-$((N-1))%5 skills/mighty_mouse_encoding/scripts/align_keypoints_interp.sh $EIDS_FILE
 #
 # Env:  RAW (required)  MM_ROOT (required)  CLEAN (default ${RAW}_clean)  THR (default 0.7)  SOURCES (default "mm lp")
 #       MODE=both|raw|interp (default both)   OVERWRITE=1 (redo finished h5s)   HOME_DIR (the repo)   CONDA_ENV (activated if set)
@@ -33,7 +33,7 @@ eid="${eids[$idx]}"
 echo "[kp_interp] task $idx/${#eids[@]} -> $eid  raw=$RAW  clean=$CLEAN  thr=$THR  mode=$MODE"
 
 overwrite=(); [[ "${OVERWRITE:-0}" == 1 ]] && overwrite=(--overwrite)
-PY=skills/sparse_vs_dense_conf/align_keypoints_interp.py
+PY=skills/mighty_mouse_encoding/scripts/align_keypoints_interp.py
 
 if [[ "$MODE" == both || "$MODE" == raw ]]; then
   python -I "$PY" --eid "$eid" --source ${SOURCES:-mm lp} --mm_root "$MM_ROOT" --data_root "$RAW" "${overwrite[@]}"

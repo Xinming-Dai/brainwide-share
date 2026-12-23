@@ -167,7 +167,7 @@ def load_behavior_data(
     behavior_data: dict[str, np.ndarray] = {}
     for key in behavior_keys:
         if key in ALLEN_EYE_MODS:
-            continue                       # Allen VBN only (skills/sparse_vs_dense_conf/align_allen_pupil.py), not an IBL stream
+            continue                       # Allen VBN only (skills/mighty_mouse_encoding/scripts/align_allen_pupil.py), not an IBL stream
         if key in trials_df.columns:
             behavior_data[key] = trials_df[key].to_numpy()
         elif key == "block":

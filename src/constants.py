@@ -36,7 +36,7 @@ MODALITY_INFO = {
     "right-nose": {"dim": 1},
     "body_motion_energy": {"dim": 1},
     "tail_speed": {"dim": 1},
-    # Allen VBN eye tracking (skills/sparse_vs_dense_conf/align_allen_pupil.py), written into the neural h5 like wheel / licks.
+    # Allen VBN eye tracking (skills/mighty_mouse_encoding/scripts/align_allen_pupil.py), written into the neural h5 like wheel / licks.
     # Tracker failures (Allen's likely_blink + NaN) are interpolated at 60 Hz; ``pupil-flag`` = 1 on the filled frames.
     #   pupil-pos   = centre x, centre y, log area              pupil-speed = centre speed (px/s), |d log area / dt|
     #   eye-pos     = eye-ellipse centre x, y, width, height    eye-speed   = centre speed, |d width/dt|, |d height/dt|
@@ -276,14 +276,13 @@ for _mod, (_, _, _w) in LITPOSE_MOD_SOURCE.items():
 # conventions and their sources: skills/mighty_mouse_data_preparation/keypoints/SKILL.md.
 # nk = the "new keypoints" H1..H8 (skills/new_keypoints_paper/train/SKILL.md)
 MM_SOURCES = ["lp", "mm", "nk", "nklp"]
-MM_VIEWS = ["left", "right"]
-MM_SOURCE_VIEWS = {"lp": MM_VIEWS, "mm": MM_VIEWS, "nk": ["left"], "nklp": ["left"]}   # cameras each source has files for
+MM_SIDES = ("left", "right")                           # the mouse's body sides (the trailing ``_left`` / ``_right`` of a keypoint name)
 MM_SIDED_PREFIXES = ("eye", "pupil", "upperlip", "pad", "ear", "wrist", "d1", "d2", "d3", "d4")   # mm only
 MM_LP_DROP = ("paw_l", "tube_top", "tube_bottom")      # lp: the far-side paw and the rig's tube points, on both cameras
 MM_TONGUE_PREFIX = "tongue"                            # keypoints starting with this feed ONLY the -tongue flag
 MM_TONGUE_THRESHOLD = LITPOSE_LIKELIHOOD_THRESHOLD     # 0.7, the pose2visual visibility threshold
 MM_FEATURES = {"speed": "speeds", "pos": "positions", "conf": "likelihood", "tongue": "likelihood"}   # feature -> h5 dataset
-# BRAINWIDE_MM_KEYPOINTS_JSON points at another layout file (Allen VBN: skills/sparse_vs_dense_conf/make_allen_keypoints_json.py), so a
+# BRAINWIDE_MM_KEYPOINTS_JSON points at another layout file (Allen VBN: skills/mighty_mouse_encoding/scripts/make_allen_keypoints_json.py), so a
 # second dataset never overwrites the IBL one.  Train and eval must see the same file.
 MM_KEYPOINTS_JSON = Path(os.environ.get("BRAINWIDE_MM_KEYPOINTS_JSON")
                          or Path(__file__).parent / "datasets" / "video" / "mm_keypoints.json")
@@ -298,7 +297,7 @@ def mm_side_ok(source: str, view: str, keypoint: str) -> bool:
         return keypoint not in MM_LP_DROP
     side = keypoint.rsplit("_", 1)[-1]                          # mm: trailing _left / _right
     sided = any(keypoint == p or keypoint.startswith(p + "_") for p in MM_SIDED_PREFIXES)
-    return not (sided and side in MM_VIEWS) or side == view
+    return not (sided and side in MM_SIDES) or side == view or view not in MM_SIDES   # a camera that is not left / right has no side rule
 
 
 def mm_mod_name(source: str, view: str, feature: str) -> str:
@@ -315,6 +314,14 @@ def _load_mm_layout():
 
 # source -> h5 K-axis names; source -> view -> kept names; source -> tongue keypoint names (the flag's inputs)
 MM_KEYPOINT_ORDER, MM_KEPT, MM_TONGUE = _load_mm_layout()
+# CAMERA SLOTS.  A camera is just a slot name; every (source, camera, feature) is its own stream and the models concatenate all streams
+# along the feature axis, so a third camera needs no modelling change, only an entry in the layout json (``kept[source][<name>]``) and the
+# h5 files ``video/<src>_keypoints/processed/<name>/``.  The slot list is therefore READ FROM THE LAYOUT JSON (``left``, ``right`` first, then
+# any other name in the order the json gives it); with no json it is ``left``, ``right`` (the IBL default), so nothing existing changes.
+# Names are free text but must be identical at train and eval, like every other flag.
+MM_VIEWS = [v for v in MM_SIDES if any(v in _vs for _vs in MM_KEPT.values())] + \
+    [v for v in dict.fromkeys(v for _vs in MM_KEPT.values() for v in _vs) if v not in MM_SIDES] or list(MM_SIDES)
+MM_SOURCE_VIEWS = {_src: [v for v in MM_VIEWS if v in _vs] for _src, _vs in MM_KEPT.items()}   # cameras each source has files for
 # Modality name -> (source, view, h5 dataset, column indices into that dataset's last axis).
 MM_MOD_SOURCE: dict[str, tuple[str, str, str, tuple[int, ...]]] = {}
 for _src, _views in MM_KEPT.items():

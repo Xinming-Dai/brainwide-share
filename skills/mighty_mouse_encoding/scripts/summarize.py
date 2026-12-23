@@ -1,6 +1,6 @@
 """Mean test BPS per arm and session, from the eval results of run_sessions.sh.
 
-    python -I skills/sparse_vs_dense_conf/summarize.py --ckpt_root $BRAINWIDE_DATA/checkpoints \
+    python -I skills/mighty_mouse_encoding/scripts/summarize.py --ckpt_root $BRAINWIDE_DATA/checkpoints \
         --eids_file <eids> --arm "TCN sparse=mm_sparse_tcn_trial_nolick_conf" --arm "TCN dense=mm_dense_tcn_trial_nolick_conf"
 
 An arm is `label=tag_prefix` or `label=tag_prefix@ckpt_root` (when its runs live in another data root); run <tag_prefix>.<eid> is read from

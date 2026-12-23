@@ -3,10 +3,10 @@
 #
 #   conda activate brainwide                                             # the script refuses to run otherwise
 #   export BRAINWIDE_DATA=<local copy of allen_vbn_brainwide_clean>      # has neural/ video/ vocab/ mm_keypoints.allen.json eids.txt
-#   bash skills/sparse_vs_dense_conf/local_rrr_allen.sh sweep dense 1062755779                    # stage 1: 3 x 3 grid on ONE session, one arm
+#   bash skills/mighty_mouse_encoding/scripts/local_rrr_allen.sh sweep dense 1062755779                    # stage 1: 3 x 3 grid on ONE session, one arm
 #   python scripts/analysis/collect_rrr_sweep.py --ckpt_root $BRAINWIDE_DATA/checkpoints   # pick n_comp, l2 on VALIDATION BPS
-#   bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final dense 6 200                         # stage 2: winner on every session in $EIDS_FILE
-#   bash skills/sparse_vs_dense_conf/local_rrr_allen.sh final none  6 200 1062755779 1093638203   # ...or on the sessions you name
+#   bash skills/mighty_mouse_encoding/scripts/local_rrr_allen.sh final dense 6 200                         # stage 2: winner on every session in $EIDS_FILE
+#   bash skills/mighty_mouse_encoding/scripts/local_rrr_allen.sh final none  6 200 1062755779 1093638203   # ...or on the sessions you name
 #
 # arm  none  = behaviors only (arm A);  dense = behaviors + all Mighty Mouse keypoints, interpolated, speed pos tongue conf (arm C).
 #      eye   = A + Allen pupil and eye (arm A');  denseeye = A' + all Mighty Mouse keypoints (arm C').  Needs align_allen_pupil.py first.
@@ -28,7 +28,7 @@
 set -u
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export HOME_DIR="${HOME_DIR:-$(cd "$HERE/../.." && pwd)}"
+export HOME_DIR="${HOME_DIR:-$(cd "$HERE/../../.." && pwd)}"
 : "${BRAINWIDE_DATA:?set BRAINWIDE_DATA to the Allen data root}"; export BRAINWIDE_DATA
 export BRAINWIDE_MM_KEYPOINTS_JSON="${BRAINWIDE_MM_KEYPOINTS_JSON:-$BRAINWIDE_DATA/mm_keypoints.allen.json}"
 export BRAINWIDE_VOCAB_DIR="${BRAINWIDE_VOCAB_DIR:-$BRAINWIDE_DATA/vocab}"

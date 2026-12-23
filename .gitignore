@@ -4,7 +4,9 @@ __pycache__/
 
 # SLURM job output (e.g. extract_frames.18349629.out, train.123456.out)
 *.out
+*.log
 
 # Local data dir (e.g. extracted ephys/MERFISH .npz from extract_ephys.sh)
 data/
 CLAUDE.local.md
+*.local.env

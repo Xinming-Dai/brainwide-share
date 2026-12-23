@@ -253,7 +253,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--eid")
     ap.add_argument("--source", choices=list(SOURCES), nargs="+", default=list(SOURCES))
-    ap.add_argument("--views", nargs="+", choices=list(VIEWS), default=list(VIEWS))
+    ap.add_argument("--views", nargs="+", default=list(VIEWS), help="camera slot names (default left right; any name works if your loader handles it)")
     ap.add_argument("--mm_root", type=Path, help="directory with {left,right}Camera.poses_{mm,lp}/ and timestamps/")
     ap.add_argument("--data_root", type=Path, help="data root with neural/processed/{split}_<eid>.h5 (read-only here)")
     ap.add_argument("--splits", nargs="+", choices=list(SPLITS), default=list(SPLITS))

@@ -1,5 +1,5 @@
 """Bin-align Allen VBN Mighty Mouse keypoints to the neural rows, raw or INTERPOLATED.  Allen twin of
-skills/sparse_vs_dense_conf/align_keypoints_interp.py (same output files, same cleaning, same binning): only the loader differs.
+skills/mighty_mouse_encoding/scripts/align_keypoints_interp.py (same output files, same cleaning, same binning): only the loader differs.
 
 Input, per session id (one row per video frame, ~60 Hz, ONE timestamp file PER CAMERA):
 
@@ -130,7 +130,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--eid")
     ap.add_argument("--source", choices=["mm", "lp"], nargs="+", default=["mm", "lp"])
-    ap.add_argument("--views", nargs="+", choices=list(aki.VIEWS), default=list(aki.VIEWS))
+    ap.add_argument("--views", nargs="+", default=list(aki.VIEWS))
     ap.add_argument("--allen_root", type=Path, help="/projects/beez/laharon/allen_vbn (body10/ and sessions/)")
     ap.add_argument("--data_root", type=Path, help="data root with neural/processed/{split}_<id>.h5 (read-only here)")
     ap.add_argument("--splits", nargs="+", choices=list(aki.SPLITS), default=list(aki.SPLITS))

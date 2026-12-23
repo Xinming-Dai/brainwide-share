@@ -4,8 +4,8 @@ Per (session, arm) it prints: licks in the inputs, first training loss (from the
 checkpoint (`_insd_<id>`; a value below 1e-2 means a constant column, see SKILL.md pitfall 2), the best validation BPS (from the
 early-stop line of the log) and the test region-mean BPS from `best/results/in_all/<id>/per_region_bps.json`.
 
-    python skills/sparse_vs_dense_conf/check_runs.py --root $CLEAN --logs ~/brainwide_share [--eids 1093864136 1093638203]
-    python skills/sparse_vs_dense_conf/check_runs.py --root $CLEAN --compare_dir $CLEAN/checkpoints_flawed_nolick_ibljson
+    python skills/mighty_mouse_encoding/scripts/check_runs.py --root $CLEAN --logs ~/brainwide_share [--eids 1093864136 1093638203]
+    python skills/mighty_mouse_encoding/scripts/check_runs.py --root $CLEAN --compare_dir $CLEAN/checkpoints_flawed_nolick_ibljson
 
 Reads files only (a few small json files and one tensor per run); safe on a login node.
 """

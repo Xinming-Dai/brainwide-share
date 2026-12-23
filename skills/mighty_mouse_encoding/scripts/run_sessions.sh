@@ -11,10 +11,10 @@
 #   ACCOUNT          slurm account of the GPU partition (TCN) / CPU partition (RRR, DEVICE=cpu)
 # Optional env (defaults):
 #   ARCH=tcn|rrr (tcn)   DEVICE=gpu|cpu (gpu; cpu is RRR only)   ARMS="sparse dense"
-#   FEAT="speed pos tongue conf"   SUFFIX=_nolick_conf   NO_LICKS=1
-#   BEHAVIORS="wheel reward licks"   replaces the IBL behavior list (train.sh --behaviors; default: the IBL list). Allen VBN: see skills/sparse_vs_dense_conf
+#   FEAT="speed pos tongue conf"   SUFFIX=_nolick_conf   NO_LICKS (1; 0 when BEHAVIORS names licks)
+#   BEHAVIORS="wheel reward licks"   replaces the IBL behavior list (train.sh --behaviors; default: the IBL list). Allen VBN: see skills/mighty_mouse_encoding/Allen/SKILL.md
 #   ARMS also accepts  none  pupil  eye  = NO keypoints (--mm_keypoints none): only the tag differs, the inputs are exactly BEHAVIORS.
-#   Allen VBN (arms A' and C', skills/sparse_vs_dense_conf/align_allen_pupil.py must have run first):
+#   Allen VBN (arms A' and C', skills/mighty_mouse_encoding/scripts/align_allen_pupil.py must have run first):
 #     BEHAVIORS="wheel reward licks pupil-pos pupil-speed eye-pos eye-speed pupil-flag" SUFFIX=_interp_conf_eye ARMS="eye dense"
 #     (A' = behaviors + Allen pupil/eye, C' = A' + all Mighty Mouse keypoints; the same BEHAVIORS and SUFFIX at eval)
 #   RRR_ARGS="model.rrr.n_comp=<k> model.rrr.l2=<l2> trainer.optimizer.lr=<lr> trainer.scheduler.max_lr=<lr>"  (required for ARCH=rrr)
@@ -22,7 +22,7 @@
 #   TRAIN_TIME / TRAIN_MEM / EVAL_TIME / EVAL_MEM / ES_PATIENCE (8) / OUT (eval job ids)
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$ROOT"
 export HOME_DIR=$ROOT                       # train.sh / eval.sh read HOME_DIR
 : "${BRAINWIDE_DATA:?set BRAINWIDE_DATA}"; export BRAINWIDE_DATA
@@ -30,9 +30,14 @@ export HOME_DIR=$ROOT                       # train.sh / eval.sh read HOME_DIR
 : "${ACCOUNT:?set ACCOUNT}"
 
 ARCH=${ARCH:-tcn}; DEVICE=${DEVICE:-gpu}; ARMS=${ARMS:-"sparse dense"}
-FEAT=${FEAT:-"speed pos tongue conf"}; SUFFIX=${SUFFIX:-_nolick_conf}
+FEAT=${FEAT:-"speed pos tongue conf"}
 ROW_EXTRA=${ROW_EXTRA:-}
-BEH_FLAGS=""; [[ "${NO_LICKS:-1}" == 1 ]] && BEH_FLAGS="--no_licks"
+# licks: the IBL list drops them (--no_licks) because IBL licks come from the Lightning Pose tongue labels and duplicate the keypoint tongue flag.
+# If BEHAVIORS is given and names licks, keep them unless NO_LICKS=1 is set explicitly (a lick sensor does not duplicate the keypoints).
+if [[ -z "${NO_LICKS:-}" ]]; then [[ " ${BEHAVIORS:-} " == *" licks "* ]] && NO_LICKS=0 || NO_LICKS=1; fi
+BEH_FLAGS=""; [[ "$NO_LICKS" == 1 ]] && BEH_FLAGS="--no_licks"
+echo "[run] licks: $([[ "$NO_LICKS" == 1 ]] && echo 'DROPPED (--no_licks; right for IBL only)' || echo kept)" >&2
+SUFFIX=${SUFFIX:-$([[ "$NO_LICKS" == 1 ]] && echo _nolick_conf || echo _conf)}   # the tag says whether licks were fed
 CK=$BRAINWIDE_DATA/checkpoints
 OUT=${OUT:-$PWD/eval_jobs.$ARCH$SUFFIX.txt}
 ES_PATIENCE=${ES_PATIENCE:-8}
