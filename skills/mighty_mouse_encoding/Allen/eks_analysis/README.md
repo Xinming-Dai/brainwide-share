@@ -33,6 +33,10 @@ Test BPS, mean over regions inside a session. Exactly the C′ recipe of `../RES
 
 ### How much better is each variant than its base?
 
+![How much better is each variant than its base: per-session BPS differences and the share of neurons that are worse, the same or better](report/neuron_session_compare.png)
+
+*Figure: `report/plot_neuron_session_compare.py`. Left: dot = one session (the small vertical offsets only keep the dots apart), black bar = mean. Right: share of neurons, centred on "same". The p-values, ranges and median neuron differences are in the table below.*
+
 Each row is `test - base`. **Sessions** columns: mean BPS difference over the 10 sessions, how many sessions are better, exact two-sided Wilcoxon p (10 of 10 gives the smallest possible p, 0.002). **Neurons** columns: all 6,547 neurons of the 10 sessions pooled; *better* / *worse* = BPS higher / lower by more than 0.005, *same* = within +-0.005. Raw numbers: `report/rrr_bps_by_arm.json`, `report/neuron_better_counts.json` (made by `report/neuron_better_counts.py`).
 
 | test - base | what it isolates | mean diff | sessions better | p | neurons better | neurons worse | neurons same | median neuron diff |
@@ -48,9 +52,19 @@ The two unthresholded arms have no matched raw baseline (C′ is interpolated), 
 
 Reading:
 - **Kalman smoothing is the effect that matters**, with and without the threshold: about half of the neurons gain more than 0.005 BPS and about one in five loses that much. The gain appears in all 10 sessions.
-- **Ensembling alone has no measurable effect**: 26 % of neurons improve and 30 % get worse, and the mean difference is -0.0016 (p = 0.084).
-- **The threshold does not matter once the track is smoothed** (28.9 % better, 26.2 % worse, 45 % same). On the unsmoothed median it is worth +0.005 on average, but one session carries it: `1093638203` `ens_median raw` is 0.2507 vs 0.2824 with the threshold (-0.032), presumably tracking outliers that interpolation removes; on the other nine sessions the two are within about 0.01.
+- **Ensembling alone has no measurable effect**: 26.5 % of neurons improve and 30.1 % get worse, and the mean difference is -0.0016 (p = 0.084).
+- **The threshold does not matter once the track is smoothed** (28.9 % better, 26.2 % worse, 44.8 % same). On the unsmoothed median it is worth +0.005 on average, but one session carries it: `1093638203` `ens_median raw` is 0.2507 vs 0.2824 with the threshold (-0.032), presumably tracking outliers that interpolation removes; on the other nine sessions the two are within about 0.01.
 - Neurons of one session share the same trials, so the neuron counts are descriptive. The p values use sessions as the unit.
+
+### Does the gain depend on how well a neuron is predicted already?
+
+![EKS gain per neuron against the neuron's baseline BPS, with binned mean and median](report/neuron_trend.png)
+
+*Figure: `report/plot_neuron_trend.py`; binned numbers in `report/neuron_trend_bins.csv`. Headline contrast `eks_smooth thr - C′`, all 6,547 neurons, nothing trimmed.*
+
+- **Yes, moderately.** The mean gain rises from +0.005 in the lowest tenth of neurons (baseline BPS below -0.008) to +0.018 in the highest tenth (above +0.81); the median is +0.001 to +0.005 in the two lowest tenths and +0.012 in the highest. The rank correlation over all neurons is weak (Spearman 0.11), so this is a trend with a lot of spread, not a rule.
+- **EKS helps most where the model already works.** Neurons with baseline BPS above 0.24 (the top 4 tenths) gain on average +0.014 to +0.018, and 58 to 60 % of them improve by more than 0.005. At the low end the gain is small and uncertain: in the lowest tenth the mean (+0.005) is no larger than its error bar and 50 % improve while 38 % get worse; in the next tenth (baseline -0.008 to +0.028) 27 % improve and 15 % get worse.
+- **Outliers are rare and two-sided.** 64 neurons (1.0 %) change by more than 0.25 BPS: 25 better, 39 worse. They are spread over all 10 sessions (2 to 15 each; 15 in `1087720624`, the lowest-BPS session) and all 4 regions (0.7 to 1.6 % of each region's neurons), so no session or region drives them. They are listed in `report/neuron_outliers.csv`. They hardly move the average: the mean gain is +0.0104 with them and +0.0115 without.
 
 ### Confound check: the dead face keypoints
 
@@ -142,7 +156,8 @@ Frame timestamps: the aligner reads `<allen_root>/sessions/<id>/{side,face}_time
 | EKS script (ported from pose2visual `fit_eks_latent_model.py` / `fit_eks.sh`, which are IBL and csv based) | `../../scripts/fit_eks_allen.py` |
 | arm tables | `../../scripts/build_eks_arm_tables.py`, `align_arms.sh`, `run_one.sh`, `queue.txt`, `queue_drop2.txt` (this folder) |
 | summary tables and trace figures | `../../scripts/summarize_eks_allen.py` -> `report/` |
-| neuron-level comparison | `report/neuron_better_counts.py` -> `report/neuron_better_counts.json` |
+| neuron-level comparison and its figure | `report/neuron_better_counts.py` -> `report/neuron_better_counts.json` -> `report/plot_neuron_session_compare.py` -> `report/neuron_session_compare.png` |
+| gain vs baseline BPS, outlier list | `report/plot_neuron_trend.py` -> `report/neuron_trend.png`, `report/neuron_trend_bins.csv`, `report/neuron_outliers.csv` |
 | conda env | `eks` (python 3.11, eks 4.7.0, jax 0.4.36); the `brainwide` env is not touched |
 | logs | `logs/` |
 

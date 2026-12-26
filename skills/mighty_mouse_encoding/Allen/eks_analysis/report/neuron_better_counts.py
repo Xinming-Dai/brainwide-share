@@ -57,7 +57,7 @@ for name, a, b in CONTRASTS:
                any_better=int((d > 0).sum()), median_diff=float(np.median(d)), mean_diff=float(d.mean()),
                sessions_majority_better=int(sum(np.concatenate([[x] for x in per_sess]) > 0.5)),
                frac_better_by_session=per_sess,
-               session_mean_diff=float(sd.mean()), session_better=int((sd > 0).sum()),
+               session_diffs=[float(x) for x in sd], session_mean_diff=float(sd.mean()), session_better=int((sd > 0).sum()),
                session_min=float(sd.min()), session_max=float(sd.max()), session_p=float(wilcoxon(sd).pvalue))
     out["contrasts"].append(rec)
     r = rec
