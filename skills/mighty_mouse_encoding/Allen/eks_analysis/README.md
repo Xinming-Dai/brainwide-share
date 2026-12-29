@@ -4,6 +4,7 @@ Question: does post-processing the 3 Mighty Mouse seeds with the Ensemble Kalman
 Base pipeline: `../SKILL.md`. Numbers of the base arms: `../RESULTS.md`.
 
 Status (2026-12-26): **done.** EKS ran on all 20 camera/session tracks, 4 new arms x 10 sessions = 40 RRR runs finished, plus a 10-run confound check. 0 runs failed.
+QC videos (2026-12-29, for the advisor): raw draw0 vs EKS overlays, both cameras, 8 s per session, all 10 sessions, in `/projects/beez/xdai3/allen_vbn_mm_eks/eks_default/qc/video_qc/` on Delta; how they were made and what they show: `qc/README.md`.
 
 ## Bottom line
 
@@ -158,6 +159,7 @@ Frame timestamps: the aligner reads `<allen_root>/sessions/<id>/{side,face}_time
 | summary tables and trace figures | `../../scripts/summarize_eks_allen.py` -> `report/` |
 | neuron-level comparison and its figure | `report/neuron_better_counts.py` -> `report/neuron_better_counts.json` -> `report/plot_neuron_session_compare.py` -> `report/neuron_session_compare.png` |
 | gain vs baseline BPS, outlier list | `report/plot_neuron_trend.py` -> `report/neuron_trend.png`, `report/neuron_trend_bins.csv`, `report/neuron_outliers.csv` |
+| QC videos (raw draw0 vs EKS overlays, 8 s per session, both cameras; made 2026-12-29 for the advisor) | `qc/README.md`, `qc/render_video.sh` -> `qc/render_eks_video_allen.py` -> `/projects/beez/xdai3/allen_vbn_mm_eks/eks_default/qc/video_qc/` |
 | conda env | `eks` (python 3.11, eks 4.7.0, jax 0.4.36); the `brainwide` env is not touched |
 | logs | `logs/` |
 

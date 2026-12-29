@@ -23,7 +23,7 @@ General pipeline, decisions and rules: `../SKILL.md`. This file records what the
 ## The dataset
 - Visual Behavior Neuropixels (not Visual Coding). Session ids are integers (`1062755779`). Head-fixed go/no-go image-change detection; the mouse licks when the image changes. 10 sessions from 10 mice, about 2.7 h each, 8,072 good units. None of the mice are in the Mighty Mouse training set.
 - Source files (`$ALLEN`, e.g. `/projects/beez/laharon/allen_vbn/`): `sessions/<id>/ecephys_session_<id>.nwb`, `prep/<id>.npz` (made by `scripts/prep_allen.py`, dataset owner Lenny), `body10/merged/{side-crop,face}/draw{0,1,2}/<id>.pqt` (Mighty Mouse keypoints, 3 seeds), `sessions/<id>/{side,face}_timestamps.npy`.
-- EKS output (`eks_default`, from the 3 Mighty Mouse seeds), on Delta: `/projects/beez/xdai3/allen_vbn_mm_eks/eks_default/{side-crop,face}/<id>.{pqt,diag.pqt,json}`; how it was made and what it gives the encoding model: `eks_analysis/README.md`.
+- EKS output (`eks_default`, from the 3 Mighty Mouse seeds), on Delta: `/projects/beez/xdai3/allen_vbn_mm_eks/eks_default/{side-crop,face}/<id>.{pqt,diag.pqt,json}`; how it was made and what it gives the encoding model: `eks_analysis/README.md`. Overlay videos (raw draw0 vs EKS): `eks_analysis/qc/README.md`.
 - Separate data root and vocab: never write into an IBL root or the repo's `src/datasets/neural/*.txt`.
 
 ## Arms (same model, same recipe, same behaviors)
